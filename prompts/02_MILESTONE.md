@@ -1,0 +1,8 @@
+# Codex prompt — implement one milestone
+
+Implement only **[MILESTONE ID / FR IDs / GitHub issue]** for OpsPilot AI. Read AGENTS.md and baseline first, inspect PLANS.md, current branch and git status. Read relevant SRS, architecture, DB, API, Agent/Integration, UI/UX, security, DevOps and acceptance specs plus machine-readable contracts. Identify existing verified prerequisites and missing dependencies. If scope is ambiguous, choose only safe reversible work clearly covered by requested FR; document assumption. Preserve user changes; no forced reset, push, merge or paid cloud deployment.
+
+1. List requirement IDs, acceptance criteria, affected components, migrations, tests and security boundaries. Create dedicated branch using README convention if clean and allowed.
+2. Implement vertical slice with server-side authorization, schema validation, bounded operations, actual error/empty/stale UI states, and audit. Follow existing patterns and approved contracts. Do not introduce unapproved dependencies, microservices, arbitrary agent commands or traffic generation.
+3. Add positive and negative tests; run lint/type/test, migration/contract checks, actual local integration if available. For privileged operations validate independent approval, scope, expiry and target identity. Use mocks explicitly only for deterministic CI; never claim mock as real provider verification.
+4. Update docs/contracts only for approved changes; update PLANS.md and traceability test statuses with actual evidence. Return a concise report: FR completed, files changed, exact verification commands/results, screenshots if UI, known limitations, security risks, blockers and proposed next task. Stop after milestone; do not proceed automatically.

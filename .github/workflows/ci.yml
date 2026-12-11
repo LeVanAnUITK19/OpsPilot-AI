@@ -1,0 +1,169 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: apps/backend/.python-version
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: '0.12.23'
+          enable-cache: true
+          cache-dependency-glob: apps/backend/uv.lock
+      - run: uv sync --locked
+      - run: uv run --locked ruff format --check .
+      - run: uv run --locked ruff check .
+      - run: uv run --locked mypy src migrations tests
+      - run: uv run --locked pytest
+      - run: uv run --locked openapi-spec-validator ../../contracts/openapi.yaml
+      - name: Audit locked Python dependencies
+        run: |
+          uv export --locked --no-emit-project --format requirements-txt --output-file "$RUNNER_TEMP/python-requirements.txt"
+          uv run --locked pip-audit --disable-pip --require-hashes -r "$RUNNER_TEMP/python-requirements.txt"
+
+  web:
+    name: Web checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: apps/web/.node-version
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high
+
+  integration:
+    name: Compose smoke and browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      COMPOSE_FILE: deploy/compose/compose.yml
+      COMPOSE_PROJECT_NAME: opspilot-ci
+      WEB_PORT: '8080'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: apps/web/.node-version
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Configure disposable PostgreSQL credentials
+        run: |
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "POSTGRES_PASSWORD=$password" >> "$GITHUB_ENV"
+      - run: docker compose config --quiet
+      - run: docker compose build --pull api web
+      - name: Verify migration upgrade and downgrade on fresh PostgreSQL
+        run: |
+          docker compose up -d --wait postgres redis
+          docker compose run --rm migrate
+          docker compose run --rm migrate alembic current --check-heads
+          docker compose run --rm migrate alembic downgrade base
+      - name: Start stack and verify both health endpoints
+        run: |
+          docker compose up --no-build --wait --wait-timeout 90
+          docker compose run --rm migrate alembic current --check-heads
+          python3 tests/smoke/health.py
+      - name: Verify dependency outages and recovery
+        run: |
+          for service in redis postgres; do
+            docker compose stop "$service"
+            python3 tests/smoke/health.py --unavailable
+            docker compose up -d --wait "$service"
+            docker compose up -d --no-build --wait --wait-timeout 90
+            python3 tests/smoke/health.py
+          done
+      - name: Run browser tests against the Compose stack
+        working-directory: apps/web
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: opspilot-browser-results
+          path: apps/web/test-results/
+          if-no-files-found: ignore
+      - name: Show Compose logs on failure
+        if: failure()
+        run: docker compose logs --no-color
+      - name: Tear down the disposable Compose project
+        if: always()
+        run: |
+          docker compose down --volumes --remove-orphans
+          test -z "$(docker ps -aq --filter label=com.docker.compose.project=opspilot-ci)"
+          test -z "$(docker volume ls -q --filter label=com.docker.compose.project=opspilot-ci)"
+
+  security:
+    name: Repository and image scans
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      COMPOSE_FILE: deploy/compose/compose.yml
+      TRIVY_IMAGE: aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Scan repository for secrets and critical misconfigurations
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" "$TRIVY_IMAGE" fs --scanners secret --exit-code 1 /repo
+          docker run --rm -v "$PWD:/repo:ro" "$TRIVY_IMAGE" fs --scanners misconfig --severity CRITICAL --exit-code 1 /repo
+      - name: Scan application and service images for critical vulnerabilities
+        env:
+          POSTGRES_PASSWORD: scan-only-not-used-to-start-compose
+        run: |
+          docker compose build --pull api web
+          docker compose pull postgres redis
+          mkdir -p "$RUNNER_TEMP/image-scan/cache"
+          images=$(docker compose config --images | sort -u)
+          while IFS= read -r image; do
+            echo "Scanning $image"
+            image_id=$(docker image inspect --format '{{.Id}}' "$image")
+            docker save -o "$RUNNER_TEMP/image-scan/target.tar" "$image_id"
+            docker run --rm -v "$RUNNER_TEMP/image-scan:/scan" "$TRIVY_IMAGE" --cache-dir /scan/cache image --input /scan/target.tar --scanners vuln --severity CRITICAL --exit-code 1
+          done <<< "$images"

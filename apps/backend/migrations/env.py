@@ -1,0 +1,45 @@
+import asyncio
+
+from alembic import context
+from sqlalchemy.engine import Connection
+from sqlalchemy.ext.asyncio import create_async_engine
+from sqlalchemy.pool import NullPool
+
+from opspilot.core.config import Settings
+from opspilot.core.db import Base
+
+settings = Settings()  # type: ignore[call-arg]  # BaseSettings loads the password from the environment.
+
+
+def run_offline() -> None:
+    context.configure(
+        url=settings.database_url,
+        target_metadata=Base.metadata,
+        literal_binds=True,
+        dialect_opts={"paramstyle": "named"},
+    )
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+def run_with_connection(connection: Connection) -> None:
+    context.configure(connection=connection, target_metadata=Base.metadata)
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+async def run_online() -> None:
+    engine = create_async_engine(
+        settings.database_url, poolclass=NullPool, connect_args={"connect_timeout": 3}
+    )
+    try:
+        async with engine.connect() as connection:
+            await connection.run_sync(run_with_connection)
+    finally:
+        await engine.dispose()
+
+
+if context.is_offline_mode():
+    run_offline()
+else:
+    asyncio.run(run_online())

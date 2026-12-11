@@ -1,0 +1,2 @@
+:root{--bg:#0B1120;--surface:#111B2E;--raised:#18243A;--border:#334155;--text:#E2E8F0;--muted:#94A3B8;--primary:#38BDF8;--ai:#A5B4FC;--success:#34D399;--warning:#FBBF24;--critical:#F87171;--focus:#38BDF8;--radius:8px;--font:Inter,system-ui,sans-serif;--mono:"JetBrains Mono",monospace}
+[data-theme=light]{--bg:#F8FAFC;--surface:#FFFFFF;--raised:#F1F5F9;--border:#CBD5E1;--text:#0F172A;--muted:#475569;--primary:#0369A1;--ai:#4338CA;--success:#047857;--warning:#92400E;--critical:#B91C1C;--focus:#0369A1}

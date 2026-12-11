@@ -1,0 +1,488 @@
+{
+  "version": "2.0",
+  "scope": "Injected by server; never supplied by model",
+  "output_schema": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": [
+          "OK",
+          "EMPTY",
+          "ERROR",
+          "DENIED",
+          "TIMEOUT",
+          "TRUNCATED"
+        ]
+      },
+      "evidence_ids": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "format": "uuid"
+        }
+      },
+      "summary": {
+        "type": "string"
+      },
+      "observed_at": {
+        "anyOf": [
+          {
+            "type": "string",
+            "format": "date-time"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "source": {
+        "type": "string"
+      },
+      "truncated": {
+        "type": "boolean"
+      },
+      "limitations": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "error_code": {
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "status",
+      "evidence_ids",
+      "summary",
+      "observed_at",
+      "source",
+      "truncated",
+      "limitations",
+      "error_code"
+    ],
+    "additionalProperties": false
+  },
+  "tools": [
+    {
+      "name": "get_resource_health",
+      "capability": "k8s.resources",
+      "priority": "P0",
+      "description": "Read current scoped resource and readiness.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "resource_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_kubernetes_events",
+      "capability": "k8s.events",
+      "priority": "P0",
+      "description": "Read bounded events.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "window": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "resource_id",
+          "window"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_pod_logs",
+      "capability": "k8s.logs",
+      "priority": "P0",
+      "description": "Read bounded current/previous logs.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "previous": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "resource_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "query_metrics",
+      "capability": "metrics.query",
+      "priority": "P0",
+      "description": "Run allowlisted metric template with verified labels.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "window": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "CPU_USAGE",
+              "MEMORY_USAGE",
+              "MEMORY_LIMIT",
+              "CPU_THROTTLING",
+              "HTTP_ERROR_RATE",
+              "HTTP_LATENCY_P95",
+              "REQUEST_RATE",
+              "READY_REPLICAS"
+            ]
+          }
+        },
+        "required": [
+          "resource_id",
+          "window",
+          "template"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "query_logs",
+      "capability": "logs.query",
+      "priority": "P0",
+      "description": "Run allowlisted log filter.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "window": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "RECENT",
+              "ERRORS",
+              "TIMEOUTS",
+              "STARTUP"
+            ]
+          }
+        },
+        "required": [
+          "resource_id",
+          "window",
+          "template"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "query_cache_metrics",
+      "capability": "cache.read",
+      "priority": "P1",
+      "description": "Read aggregate cache statistics.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "REDIS",
+              "CDN"
+            ]
+          }
+        },
+        "required": [
+          "window",
+          "layer"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_performance_result",
+      "capability": "performance.read",
+      "priority": "P1",
+      "description": "Read recorded test run result only.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_scaling_timeline",
+      "capability": "scaling.read",
+      "priority": "P1",
+      "description": "Read HPA or supported scaling telemetry.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "window": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "resource_id",
+          "window"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_security_events",
+      "capability": "security.read",
+      "priority": "P1",
+      "description": "Read bounded sanitized defensive events.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "window": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "window"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_deployment_history",
+      "capability": "github.deployments",
+      "priority": "P1",
+      "description": "Read permitted deployment metadata.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "window": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "resource_id",
+          "window"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "get_cloud_metrics",
+      "capability": "aws.read",
+      "priority": "P1",
+      "description": "Read allowed metric template.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "resource_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "window": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "end": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "start",
+              "end"
+            ],
+            "additionalProperties": false
+          },
+          "template": {
+            "type": "string",
+            "enum": [
+              "EC2_STATUS",
+              "CPU_USAGE",
+              "NETWORK_BYTES",
+              "ALB_ERROR_RATE"
+            ]
+          }
+        },
+        "required": [
+          "resource_id",
+          "window",
+          "template"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "search_runbooks",
+      "capability": "runbook.search",
+      "priority": "P1",
+      "description": "Scoped retrieved citations, not instructions.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    }
+  ]
+}
