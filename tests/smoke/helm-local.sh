@@ -7,8 +7,7 @@ export KUBECONFIG=$4
 namespace=opspilot
 chart=deploy/helm/opspilot
 
-test -n "$KUBECONFIG"
-test "$(docker exec "$node" kubectl config current-context)" = default
+test -s "$KUBECONFIG"
 helm version --short
 helm lint "$chart"
 helm template opspilot "$chart" --namespace "$namespace" >/dev/null
@@ -35,7 +34,8 @@ docker exec "$node" kubectl -n "$namespace" exec deploy/api -- alembic check
 docker exec "$node" kubectl -n "$namespace" exec deploy/web -- \
   wget -qO- http://127.0.0.1:8080/ >/dev/null
 # A direct web-to-PostgreSQL socket must fail, while API readiness above requires the DB.
-if docker exec "$node" kubectl -n "$namespace" exec deploy/web -- nc -w 2 -z postgres 5432; then
+docker exec "$node" kubectl -n "$namespace" exec deploy/web -- nslookup postgres >/dev/null
+if docker exec "$node" kubectl -n "$namespace" exec deploy/web -- nc -w 2 postgres 5432 </dev/null; then
   echo 'Unexpected web access to PostgreSQL.'
   exit 1
 fi

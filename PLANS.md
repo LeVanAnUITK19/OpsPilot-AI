@@ -144,4 +144,6 @@ The local deterministic assessment provider operates without an external model A
 
 ### Verification on 2026-12-11
 
-- Backend Ruff and mypy passed. The local pytest suite exercised wrong UID, GitOps exclusion, deployment readiness and a transport failure after a single fixed patch attempt. Hosted provider and chart results are pending.
+- Local Ruff formatting and lint, `mypy src migrations tests` (65 source files), and `pytest -p no:cacheprovider` (20 tests) passed. Unit tests covered wrong UID, GitOps exclusion, deployment readiness and an ambiguous transport failure after one fixed patch attempt.
+- Local OpenAPI validation, generated client check, Prettier, TypeScript, ESLint, `npm test` (3 tests), Vite build, `actionlint -color=false` and Helm lint passed.
+- On `ceb7dd7`, GitHub Actions passed backend, web, migration/Compose/Playwright and security scans. The provider job passed approval, denial on a changed resourceVersion, a real Kubernetes restart, three readiness windows, missing HTTP telemetry, cooldown and report export. Helm then failed because the fresh k3d cluster had no kubeconfig at the supplied path. The script now explicitly exports its isolated cluster credentials before calling Helm. [First run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48804180336)

@@ -52,6 +52,8 @@ KUBECONFIG="$OPSPILOT_M2_FIXTURES/kubeconfig" timeout 240s "$tool" cluster creat
   --image rancher/k3s:v1.35.2-k3s1@sha256:c3184157c3048112bab0c3e17405991da486cb3413511eba23f7650efd70776b \
   --k3s-arg "--tls-san=$node@server:0" \
   --k3s-arg "--disable=traefik,servicelb,metrics-server@server:0"
+"$tool" kubeconfig get "$cluster" > "$OPSPILOT_M2_FIXTURES/kubeconfig"
+chmod 0600 "$OPSPILOT_M2_FIXTURES/kubeconfig"
 docker exec -i "$node" kubectl apply -f - < tests/fixtures/providers/kubernetes.yml
 docker exec -i "$node" kubectl apply -f - < tests/fixtures/providers/restart.yaml
 docker exec "$node" kubectl -n demo-a wait pod/agent-fixture --for=condition=Ready --timeout=110s

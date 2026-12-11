@@ -47,6 +47,7 @@ from opspilot.modules.remediation.service import (
     lock_incident,
     proposal_view,
     queue,
+    reserve_target,
     sandbox,
     target,
     transition,
@@ -223,6 +224,7 @@ async def propose(
         )
     resource, integration = await target(db, scope.environment_id, payload.resource_id)
     policy_version, policy = await current_policy(db, scope.environment_id, resource.id)
+    await reserve_target(db, resource)
     await cooldown(db, resource, policy.cooldown_seconds)
     ids = set(payload.evidence_ids)
     evidence = await db.scalars(

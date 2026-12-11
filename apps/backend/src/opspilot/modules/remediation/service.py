@@ -2,7 +2,7 @@ import json
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from opspilot.core.errors import ApiError, forbidden, not_found
@@ -19,6 +19,7 @@ from opspilot.modules.remediation.models import (
     PolicyVersion,
     Proposal,
     Verification,
+    active_proposal,
 )
 from opspilot.modules.remediation.schemas import ActionView, PolicyConfig, RemediationPolicy
 
@@ -130,7 +131,6 @@ async def cooldown(db: AsyncSession, resource: Resource, seconds: int) -> None:
             & (Proposal.environment_id == Execution.environment_id),
         )
         .where(
-            Proposal.environment_id == resource.environment_id,
             Proposal.target_uid == resource.external_uid,
             Execution.status.in_(("SUCCEEDED", "UNKNOWN")),
             Execution.started_at > datetime.now(UTC) - timedelta(seconds=seconds),
@@ -139,6 +139,24 @@ async def cooldown(db: AsyncSession, resource: Resource, seconds: int) -> None:
     )
     if last is not None:
         raise ApiError(409, "INVALID_STATE", "The target is in its restart cooldown.")
+
+
+async def reserve_target(db: AsyncSession, resource: Resource) -> None:
+    # One physical UID can appear under multiple connector inventory records.
+    await db.execute(
+        select(
+            func.pg_advisory_xact_lock(func.hashtextextended("restart:" + resource.external_uid, 0))
+        )
+    )
+    active = await db.scalar(
+        select(Proposal.id)
+        .where(Proposal.target_uid == resource.external_uid, active_proposal)
+        .limit(1)
+    )
+    if active is not None:
+        raise ApiError(
+            409, "INVALID_STATE", "This target already has an active or unreconciled restart."
+        )
 
 
 async def proposal_view(db: AsyncSession, row: Proposal) -> ActionView:
