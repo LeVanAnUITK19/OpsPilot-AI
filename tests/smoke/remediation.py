@@ -261,16 +261,69 @@ def confirm(admin: Client) -> None:
     )
     print("TC-21: configured restart cooldown blocks a second attempt on the same UID")
 
+    env = incident["environment_id"]
+    source = next(
+        item
+        for item in admin.request(query("/integrations", environment_id=env), 200)["items"]
+        if item["kind"] == "PROMETHEUS"
+    )
+    mapping = admin.request(
+        "/service-mappings",
+        200,
+        method="PUT",
+        body={
+            "resource_id": state["body"]["resource_id"],
+            "source_integration_id": source["id"],
+            "selectors": {"namespace": "demo-a", "service": "restart-fixture"},
+        },
+    )
+    assert mapping["verified_at"]
+    gap = admin.request(
+        f"/incidents/{second['id']}/verifications",
+        202,
+        method="POST",
+        idempotency_key=uuid4().hex,
+        body={"profile": "HTTP_SERVICE_RECOVERY"},
+    )
+    failed = wait_verification(admin, gap["poll_url"].removeprefix("/api/v1"), "FAILED")
+    assert all(
+        check["ready"] and check["metrics"]["opspilot_service_http_error_ratio"] > 0.01
+        for check in failed["checks"]
+    ), failed
+    assert admin.request(f"/incidents/{second['id']}", 200)["status"] == "TRIAGED"
+    print("E2E-14: a ready deployment with a persistent synthetic HTTP symptom remains triaged")
+
+
+def reconcile_crash(admin: Client) -> None:
+    state = json.loads((ROOT / "restart-state.json").read_text())
+    id = (ROOT / "restart-marker").read_text()
+    action = wait_action(admin, id, "UNKNOWN")
+    assert action["execution"]["result"]["error_code"] == "EXECUTOR_LEASE_EXPIRED"
+    proposer = login(state["email"], state["password"])
+    approver = login(state["approver"], state["approver_password"])
+    path = f"/actions/{id}/reconcile"
+    request = {"version": action["version"], "reason": "Observed fixture restart after worker loss"}
+    proposer.request(path, 403, method="POST", body=request, code="FORBIDDEN")
+    reconciled = approver.request(path, 200, method="POST", body=request)
+    assert reconciled["status"] == reconciled["execution"]["status"] == "UNKNOWN"
+    assert reconciled["execution"]["reconciled_at"]
+    events = admin.request(f"/incidents/{state['incident']}/timeline", 200)["items"]
+    observation = next(event for event in events if event["event_type"] == "ACTION_RECONCILED")
+    assert observation["payload"]["restart_marker_seen"] and observation["payload"]["ready"]
+    print("E2E-13: injected lost executor result reconciled against the observed rollout")
+
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("phase", choices=("prepare", "confirm"))
+    parser.add_argument("phase", choices=("prepare", "confirm", "reconcile-crash"))
     phase = parser.parse_args().phase
     admin = login(ADMIN, os.environ["OPSPILOT_TEST_ADMIN_PASSWORD"])
     if phase == "prepare":
         prepare(admin)
-    else:
+    elif phase == "confirm":
         confirm(admin)
+    else:
+        reconcile_crash(admin)
 
 
 if __name__ == "__main__":

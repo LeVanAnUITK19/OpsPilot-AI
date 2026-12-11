@@ -13,10 +13,24 @@ helm lint "$chart"
 helm template opspilot "$chart" --namespace "$namespace" >/dev/null
 
 # The caller owns this disposable cluster. Keep all Helm objects inside it.
+# Use the already-pulled fixture image for the local-path storage helper.
+docker exec "$node" kubectl -n kube-system get configmap local-path-config -o json |
+  python3 -c '
+import json, sys
+field = "helperPod.yaml"
+template = json.load(sys.stdin)["data"][field]
+source = "rancher/mirrored-library-busybox:1.37.0"
+assert source in template
+fixture = "busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec"
+print(json.dumps({"data": {field: template.replace(source, fixture)}}))
+' |
+  docker exec -i "$node" kubectl -n kube-system patch configmap local-path-config --type=merge --patch-file=/dev/stdin
+docker exec "$node" kubectl -n kube-system rollout restart deployment/local-path-provisioner
+docker exec "$node" kubectl -n kube-system rollout status deployment/local-path-provisioner --timeout=90s
 docker exec "$node" kubectl create namespace "$namespace"
 password_file="$OPSPILOT_EXEC_FIXTURES/password"
 umask 077
-openssl rand -hex 24 > "$password_file"
+printf '%s' "$(openssl rand -hex 24)" > "$password_file"
 docker exec -i "$node" sh -c '
   umask 077
   password=$(mktemp)

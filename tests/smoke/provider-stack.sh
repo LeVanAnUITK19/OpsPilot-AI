@@ -86,6 +86,23 @@ actual_marker=$(docker exec "$node" kubectl -n demo-a get deployment restart-fix
 [[ "$(docker exec "$node" kubectl -n demo-a get deployment restart-fixture \
   -o 'jsonpath={.spec.template.metadata.annotations.fixture\.opspilot\.io/preserve}')" == 'true' ]]
 bash tests/smoke/helm-local.sh "$tool" "$cluster" "$node" "$OPSPILOT_M2_FIXTURES/kubeconfig"
+# Reconstruct the persisted state before a lost acknowledgement on this disposable database.
+# The Kubernetes mutation and marker above already happened. The watchdog must not repeat it.
+generation=$(docker exec "$node" kubectl -n demo-a get deployment restart-fixture -o 'jsonpath={.metadata.generation}')
+docker compose exec -T postgres sh -c \
+  'psql -v ON_ERROR_STOP=1 -v action_id="$1" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' sh "$actual_marker" <<'SQL'
+BEGIN;
+UPDATE incidents SET status = 'REMEDIATING', closed_at = NULL, close_reason = NULL
+WHERE id = (SELECT incident_id FROM action_proposals WHERE id = :'action_id'::uuid);
+UPDATE action_proposals SET status = 'EXECUTING' WHERE id = :'action_id'::uuid;
+UPDATE action_executions SET status = 'EXECUTING', result = NULL, finished_at = NULL
+WHERE proposal_id = :'action_id'::uuid;
+UPDATE jobs SET state = 'RUNNING', lease_until = now() - interval '1 second'
+WHERE id = :'action_id'::uuid AND kind = 'EXECUTE_RESTART';
+COMMIT;
+SQL
+python3 tests/smoke/remediation.py reconcile-crash
+[[ "$(docker exec "$node" kubectl -n demo-a get deployment restart-fixture -o 'jsonpath={.metadata.generation}')" == "$generation" ]]
 docker exec "$node" kubectl -n demo-a delete deployment sample
 python3 tests/smoke/connectors.py --after-delete
 docker compose stop connector_worker

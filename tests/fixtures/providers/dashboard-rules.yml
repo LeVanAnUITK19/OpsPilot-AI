@@ -3,3 +3,7 @@ groups:
     rules:
       - record: opspilot_service_memory_bytes
         expr: process_resident_memory_bytes{namespace="demo-a",service="sample"}
+      - record: opspilot_service_http_error_ratio
+        expr: up{job="m5-symptom-fixture"} * 0.04
+      - record: opspilot_service_http_p95_seconds
+        expr: up{job="m5-symptom-fixture"} * 0.1
