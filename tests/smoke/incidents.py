@@ -188,6 +188,7 @@ def verify(admin: Client, state: dict[str, str]) -> None:
     else:
         raise AssertionError("The real Alertmanager did not deliver the synthetic alert")
     assert len(rows) == 1 and rows[0]["title"] == "DiskPressure" and rows[0]["severity"] == "SEV1"
+    forwarded = rows[0]["id"]
     connector_path = f"/integrations/{first}"
     connected = admin.request(query("/integrations", environment_id=a), 200)["items"][0]
     assert connected["state"] == "CONNECTED" and connected["checked_at"]
@@ -210,7 +211,7 @@ def verify(admin: Client, state: dict[str, str]) -> None:
         "accepted": 0,
         "deduplicated": 1,
     }
-    second_alert = incidents(admin, a)[0]
+    second_alert = next(item for item in incidents(admin, a) if item["id"] != forwarded)
     assert (
         deliver(first, primary, [alert("resolved", end=START + timedelta(seconds=30))])["accepted"]
         == 1
@@ -368,13 +369,12 @@ def verify(admin: Client, state: dict[str, str]) -> None:
         body={"version": closed["version"], "title": "New"},
         code="INVALID_STATE",
     )
-    assert [
-        event["event_type"] for event in admin.request(manual_path + "/timeline", 200)["items"]
-    ] == [
+    timeline = admin.request(manual_path + "/timeline", 200)["items"]
+    assert [event["event_type"] for event in timeline] == [
         "INCIDENT_OPENED",
         "INCIDENT_UPDATED",
         "INCIDENT_CLOSED",
-    ]
+    ], [(event["event_type"], event["created_at"]) for event in timeline]
     audit = admin.request(query("/admin/audit-logs", workspace_id=workspace, size=100), 200)[
         "items"
     ]

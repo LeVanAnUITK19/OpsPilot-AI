@@ -115,7 +115,7 @@ async def open_from_alert(db: AsyncSession, alert: Alert, now: datetime) -> UUID
     job = Job(environment_id=alert.environment_id, kind=JOB_TYPE)
     db.add_all([incident, job])
     await db.flush()
-    record_event(
+    await record_event(
         db,
         incident,
         "INCIDENT_OPENED",
@@ -184,7 +184,7 @@ async def apply_notification(
                 .with_for_update()
             )
             if incident is not None and incident.status != "CLOSED":
-                record_event(
+                await record_event(
                     db,
                     incident,
                     f"ALERT_{status}",

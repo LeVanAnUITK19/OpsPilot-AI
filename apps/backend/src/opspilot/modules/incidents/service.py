@@ -1,7 +1,7 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from opspilot.core.errors import ApiError, forbidden, not_found
@@ -87,13 +87,23 @@ def present(row: Incident) -> IncidentView:
     )
 
 
-def record_event(
+async def record_event(
     db: AsyncSession,
     row: Incident,
     event_type: str,
     actor: UUID | None,
     payload: dict[str, object],
 ) -> None:
+    # Callers hold the incident row lock (or own its insertion). Preserve ordering
+    # when two events share a clock tick or a runtime clock is adjusted.
+    previous = await db.scalar(
+        select(func.max(IncidentEvent.created_at)).where(
+            IncidentEvent.incident_id == row.id, IncidentEvent.environment_id == row.environment_id
+        )
+    )
+    observed = max(datetime.now(UTC), row.created_at)
+    if previous is not None:
+        observed = max(observed, previous + timedelta(microseconds=1))
     db.add(
         IncidentEvent(
             environment_id=row.environment_id,
@@ -101,6 +111,6 @@ def record_event(
             actor_id=actor,
             event_type=event_type,
             payload=payload,
-            created_at=datetime.now(UTC),
+            created_at=observed,
         )
     )

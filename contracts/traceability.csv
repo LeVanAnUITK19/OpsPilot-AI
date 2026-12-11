@@ -11,13 +11,13 @@ FR-36,P0,M2,Connection validation,TC-36,"Test riêng reachability, TLS, auth, ca
 FR-37,P0,M2,Service mapping,TC-37,Map resource UID với metrics/log labels theo env; ambiguous → cần admin xác nhận; không đoán cross-service.,NOT_RUN
 FR-38,P0,M2,Credential lifecycle,TC-38,"Rotate/revoke secret reference, audit metadata; verify trước activate; revoke vô hiệu job chưa chạy; không expose credential trong API.",NOT_RUN
 FR-39,P0,M2,Integration health,TC-39,"Job định kỳ kiểm tra capability/freshness, UI last checked, error code và degraded reason.",NOT_RUN
-FR-05,P0,M3,Overview,TC-05,"Dashboard hiển thị số service healthy/unknown, incident, metrics nếu khả dụng; mỗi số có source/time; missing khác zero.",NOT_RUN
-FR-06,P0,M3,Webhook ingest,TC-06,"Alertmanager xác thực per-integration credential, size limit, schema; trả 202 sau DB commit.",NOT_RUN
-FR-07,P0,M3,Dedup,TC-07,"Alert episode theo env/integration/fingerprint/startsAt, duplicate cập nhật last seen; event cũ không override trạng thái mới; resolved không tự đóng incident.",NOT_RUN
-FR-08,P0,M3,Manual incident,TC-08,"Operator tạo title, severity, resource optional, time window; scope server validate; idempotency.",NOT_RUN
-FR-09,P0,M3,Incident browsing,TC-09,"List/filter/pagination, detail/timeline; chỉ dữ liệu đúng scope.",NOT_RUN
-FR-23,P0,M3,Incident lifecycle,TC-23,Transition hợp lệ + optimistic version; đóng RESOLVED hoặc false positive/cancelled có lý do; audit.,NOT_RUN
-FR-25,P0,M3,Audit,TC-25,"Append-only ở app, actor/action/resource/time/request id/result; redacted; admin không có endpoint sửa/xóa.",NOT_RUN
+FR-05,P0,M3,Overview,TC-05,"Dashboard hiển thị số service healthy/unknown, incident, metrics nếu khả dụng; mỗi số có source/time; missing khác zero.",PASS
+FR-06,P0,M3,Webhook ingest,TC-06,"Alertmanager xác thực per-integration credential, size limit, schema; trả 202 sau DB commit.",PASS
+FR-07,P0,M3,Dedup,TC-07,"Alert episode theo env/integration/fingerprint/startsAt, duplicate cập nhật last seen; event cũ không override trạng thái mới; resolved không tự đóng incident.",PASS
+FR-08,P0,M3,Manual incident,TC-08,"Operator tạo title, severity, resource optional, time window; scope server validate; idempotency.",PASS
+FR-09,P0,M3,Incident browsing,TC-09,"List/filter/pagination, detail/timeline; chỉ dữ liệu đúng scope.",PASS
+FR-23,P0,M3,Incident lifecycle,TC-23,Transition hợp lệ + optimistic version; đóng RESOLVED hoặc false positive/cancelled có lý do; audit.,PASS
+FR-25,P0,M3,Audit,TC-25,"Append-only ở app, actor/action/resource/time/request id/result; redacted; admin không có endpoint sửa/xóa.",PASS
 FR-10,P0,M4,Investigation jobs,TC-10,202 sau durable commit+outbox; một active run/incident; job retry có giới hạn; có polling.,NOT_RUN
 FR-11,P0,M4,Prometheus tool,TC-11,"Template query allowlist, resource mapping, bounded window/points; empty khác error.",NOT_RUN
 FR-12,P0,M4,Kubernetes tool,TC-12,Đọc pod/deployment/events/log bounded; không exec/secret; UID/scope kiểm tra.,NOT_RUN

@@ -106,7 +106,7 @@ async def create_incident(
     )
     db.add(row)
     await db.flush()
-    record_event(db, row, "INCIDENT_OPENED", actor.user.id, {"source": "MANUAL"})
+    await record_event(db, row, "INCIDENT_OPENED", actor.user.id, {"source": "MANUAL"})
     audit(db, scope, actor.user.id, "CREATE_INCIDENT", "incident", row.id, request.state.request_id)
     response = present(row)
     db.add(
@@ -147,7 +147,7 @@ async def update_incident(
         changes.append("severity")
     if changes:
         row.version += 1
-        record_event(db, row, "INCIDENT_UPDATED", actor.user.id, {"fields": changes})
+        await record_event(db, row, "INCIDENT_UPDATED", actor.user.id, {"fields": changes})
         audit(db, scope, actor.user.id, "UPDATE_INCIDENT", "incident", id, request.state.request_id)
     return present(row)
 
@@ -191,7 +191,9 @@ async def close_incident(
     row.version += 1
     row.closed_at = datetime.now(UTC)
     row.close_reason = payload.reason
-    record_event(db, row, "INCIDENT_CLOSED", actor.user.id, {"disposition": payload.disposition})
+    await record_event(
+        db, row, "INCIDENT_CLOSED", actor.user.id, {"disposition": payload.disposition}
+    )
     audit(db, scope, actor.user.id, "CLOSE_INCIDENT", "incident", id, request.state.request_id)
     return present(row)
 
