@@ -468,6 +468,13 @@ input[type='checkbox'] {
   margin-bottom: 1rem;
 }
 
+.evidence-content {
+  max-block-size: 24rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .dashboard-counts {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));

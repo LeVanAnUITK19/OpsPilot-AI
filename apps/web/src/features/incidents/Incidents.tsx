@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/Button';
+import { PageControls, Timestamp } from '../../components/ui/RecordControls';
+import { StartInvestigation } from '../agents/Investigation';
 import { Failure } from '../../components/ui/RequestFeedback';
 import type { components } from '../../lib/identity.generated';
 import {
@@ -34,46 +36,6 @@ type Props = {
   timezone: string;
   canWrite: boolean;
 };
-
-export function Timestamp({
-  value,
-  timezone,
-}: {
-  value: string;
-  timezone: string;
-}) {
-  return (
-    <time dateTime={value}>
-      {new Date(value).toLocaleString(undefined, { timeZone: timezone })}
-    </time>
-  );
-}
-
-export function PageControls({
-  page,
-  total,
-  size,
-  setPage,
-}: {
-  page: number;
-  total: number;
-  size: number;
-  setPage: (page: number) => void;
-}) {
-  return (
-    <div className="connector-actions" aria-label="Pagination">
-      <Button disabled={page === 1} onClick={() => setPage(page - 1)}>
-        Previous
-      </Button>
-      <span>
-        Page {page} of {Math.max(1, Math.ceil(total / size))}
-      </span>
-      <Button disabled={page * size >= total} onClick={() => setPage(page + 1)}>
-        Next
-      </Button>
-    </div>
-  );
-}
 
 function IncidentForm({ environment, session }: Props) {
   const initialEnd = new Date();
@@ -461,6 +423,10 @@ function IncidentActions({
 }
 
 const eventLabels: Record<string, string> = {
+  INVESTIGATION_QUEUED: 'Investigation queued',
+  INVESTIGATION_SUCCEEDED: 'Investigation finished',
+  INVESTIGATION_FAILED: 'Investigation failed',
+  INVESTIGATION_CANCELLED: 'Investigation cancelled',
   INCIDENT_OPENED: 'Incident opened',
   INCIDENT_UPDATED: 'Incident updated',
   INCIDENT_CLOSED: 'Incident closed',
@@ -541,6 +507,9 @@ export function IncidentDetail({
                 }}
               />
             )}
+            {canWrite && ['OPEN', 'TRIAGED'].includes(row.status) && (
+              <StartInvestigation incident={row} session={session} />
+            )}
             <h2>Timeline</h2>
             <Failure error={timeline.error} />
             {timeline.isPending && <p role="status">Loading timeline…</p>}
@@ -559,6 +528,18 @@ export function IncidentDetail({
                         />
                         {typeof event.payload.disposition === 'string' &&
                           ' · ' + event.payload.disposition}
+                        {typeof event.payload.investigation_id === 'string' && (
+                          <p>
+                            <a
+                              href={
+                                '/investigations/' +
+                                event.payload.investigation_id
+                              }
+                            >
+                              View investigation
+                            </a>
+                          </p>
+                        )}
                       </li>
                     ))}
                   </ol>

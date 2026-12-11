@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     connector_policy_file: Path | None = None
     connector_secrets_dir: Path | None = None
     connector_health_seconds: int = Field(default=60, ge=5, le=3600)
+    agent_max_calls: int = Field(default=8, ge=1, le=8)
+    agent_deadline_seconds: int = Field(default=90, ge=5, le=90)
 
     @field_validator("public_origin")
     @classmethod

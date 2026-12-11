@@ -8,7 +8,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M1 | Identity, project, environment, RBAC | VERIFIED | TC-01, TC-02 and TC-33 through TC-35 passed locally. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48759588424) passed all four jobs. |
 | M2 | Integrations, discovery, mappings | VERIFIED | E2E-02 passed against a disposable K3s, Prometheus and Loki stack. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48788787127) passed all five jobs. |
 | M3 | Incidents, alerts, dashboard | VERIFIED | Local Alertmanager and broker-outage integration passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48794613126) passed all five jobs, including the live provider dashboard and Playwright. |
-| M4 | Agent, evidence, ChatOps | NOT_STARTED | — |
+| M4 | Agent, evidence, ChatOps | VERIFIED | Isolated queue and scope tests passed locally. [Provider CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48799693481/job/150034096424) verified Kubernetes, Prometheus and Loki evidence, RCA citations and ChatOps isolation. |
 | M5 | Approval, restart, verification, local Helm, R1 gates | NOT_STARTED | — |
 | M6 | Cache/CDN analytics | NOT_STARTED | — |
 | M7 | Performance Lab + scaling | NOT_STARTED | — |
@@ -110,3 +110,25 @@ The branch remains available for review before merge. M3 covers Alertmanager ing
 ### Scope
 
 The test receivers and data sources run on private disposable networks. Recordings and sample values depend on the scope's real instrumentation. Exhausted relay retries leave a durable `DEAD` row and a failed job in PostgreSQL. M4 supplies investigation triggers and consumers for the relay events.
+
+## M4 Investigation, evidence, RCA and ChatOps
+
+**Branch** `feature/agent-investigation`, stacked on verified M3 at `1e44f41` while the foundation branches remain outside `main`.
+
+- FR-10 / FR-14 / FR-26. Investigation and ChatOps requests commit PostgreSQL jobs and outbox events before HTTP 202. The relay publishes IDs to Redis. The worker claims authorized leases from PostgreSQL, checkpoints progress, and rechecks grants and cancellation at each read and before persistence. LangGraph runs planning, collection and assessment with fixed upper budgets. A stale lease ends the job and retains committed evidence.
+- FR-11 / FR-12 / FR-13. The Kubernetes adapter validates object UID and namespace before using pod status, UID-bound events or bounded pod logs. Prometheus and Loki use fixed templates and exactly one verified source per resource. Log evidence records timestamps and event categories from an allowlist.
+- FR-15 / FR-16. Each tool attempt records scope, template, time and status. Evidence stores bounded structured data and its SHA-256 digest. RCA assertions require usable evidence from the same run or assistant reply. Invalid output gets one repair attempt before an inconclusive assessment.
+- FR-17. ChatOps conversations belong to one owner and environment. Questions can target an explicitly selected discovered resource. Assistant replies poll a durable job and link to owner-scoped evidence.
+- Migration `0005_agents` adds six tables and canonical indexes from `contracts/schema.sql`. Downgrading to `0004_incidents` drops investigation and chat history. PostgreSQL migrations and metadata checks passed in a disposable local stack.
+
+### Verification on 2026-12-11
+
+- Local `ruff check . ../../tests/smoke`, `mypy src migrations tests` and `pytest -p no:cacheprovider` passed (17 tests). Tests covered scope-bound Prometheus templates, evidence size and hash, corroboration requirements and rejection of a forged evidence reference after one repair attempt.
+- Local `bash tests/smoke/incident-stack.sh` passed with PostgreSQL, Redis and Alertmanager in a disposable Compose project. It verified duplicate requests, queued cancellation, revoked environment grants, stale leases, command refusal and inconclusive assessments when telemetry is missing.
+- Local `alembic current --check-heads`, `alembic check`, `alembic downgrade 0004_incidents`, `alembic upgrade head` and a second `alembic check` passed against PostgreSQL in the isolated migration project. Both health checks returned HTTP 200.
+- `npm run generate:api -- --check`, `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm test` (3 tests), `npm run build`, `openapi-spec-validator ../../contracts/openapi.yaml` and `actionlint -color=false` passed locally.
+- On commit `0d79514`, hosted `bash tests/smoke/provider-stack.sh` passed with actual Kubernetes resource, event and pod log reads, Prometheus range samples, and Loki stream data. The suite uses synthetic log text to verify redaction, SHA-256 integrity, RCA evidence ownership and ChatOps isolation. [Provider CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48799693481/job/150034096424)
+
+### Scope
+
+The local deterministic assessment provider operates without an external model API or off-host tracing. Investigation is operator-triggered. Policy-driven auto-investigation needs an active policy. Changes to workloads and approvals belong to later milestones.

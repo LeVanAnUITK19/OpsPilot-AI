@@ -74,3 +74,14 @@ done
 [[ "$(delivery_status)" == 'SENT|SUCCEEDED' ]]
 [[ "$(docker compose exec -T redis redis-cli XLEN opspilot:incident-events)" == '1' ]]
 echo 'E2E-16: the relay recovered the pending event and Redis acknowledged it'
+
+python3 tests/smoke/agents.py prepare
+# Simulate a worker lost after claiming one job on this disposable database.
+docker compose exec -T postgres sh -c \
+  'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+UPDATE jobs j SET state = 'RUNNING', lease_until = now() - interval '1 second'
+FROM investigations r JOIN incidents i ON i.id = r.incident_id
+WHERE j.id = r.id AND j.environment_id = r.environment_id AND i.title = 'Expired agent lease';
+SQL
+docker compose up -d agent_worker
+python3 tests/smoke/agents.py complete

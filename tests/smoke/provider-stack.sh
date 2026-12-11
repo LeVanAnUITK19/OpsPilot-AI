@@ -49,6 +49,7 @@ KUBECONFIG="$OPSPILOT_M2_FIXTURES/kubeconfig" "$tool" cluster create "$cluster" 
   --k3s-arg "--tls-san=$node@server:0" \
   --k3s-arg "--disable=traefik,servicelb,metrics-server,local-storage@server:0"
 docker exec -i "$node" kubectl apply -f - < tests/fixtures/providers/kubernetes.yml
+docker exec "$node" kubectl -n demo-a wait pod/agent-fixture --for=condition=Ready --timeout=110s
 docker exec "$node" cat /var/lib/rancher/k3s/server/tls/server-ca.crt > "$OPSPILOT_M2_FIXTURES/kube-ca.crt"
 docker exec "$node" kubectl -n demo-a create token opspilot-reader --duration=15m > "$OPSPILOT_M2_FIXTURES/kube"
 docker exec "$node" kubectl -n demo-a create token opspilot-reader --duration=20m > "$OPSPILOT_M2_FIXTURES/kube-next"
@@ -58,6 +59,7 @@ docker compose exec -T api python - < tests/smoke/seed_providers.py
 printf '%s\n' "$OPSPILOT_TEST_ADMIN_PASSWORD" | docker compose run --rm -T migrate \
   python -m opspilot.modules.identity.bootstrap --workspace 'Providers CI' --email m1-admin@example.com --password-stdin
 python3 tests/smoke/connectors.py
+python3 tests/smoke/agents.py providers
 docker exec "$node" kubectl -n demo-a delete deployment sample
 python3 tests/smoke/connectors.py --after-delete
 docker compose stop connector_worker

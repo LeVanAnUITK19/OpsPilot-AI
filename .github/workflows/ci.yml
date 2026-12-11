@@ -130,7 +130,7 @@ jobs:
             --email m1-admin@example.com --password-stdin
           docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < tests/fixtures/m1_foreign_scope.sql
           python3 tests/smoke/identity.py
-      - name: Verify Alertmanager, incident lifecycle and broker recovery
+      - name: Verify incidents, agent isolation, cancellation and broker recovery
         run: bash tests/smoke/incident-stack.sh
       - name: Run browser tests against the Compose stack
         working-directory: apps/web

@@ -148,9 +148,10 @@ test('an admin can create scope and grant a viewer access to just that environme
   );
 });
 
-test('an incident can be opened, audited and closed in its environment', async ({
+test('an incident can be investigated and closed, and ChatOps answers within its environment', async ({
   page,
 }, testInfo) => {
+  test.setTimeout(60_000);
   const suffix = randomUUID().slice(0, 8);
   const project = 'Incident Project ' + suffix;
   const environment = 'Incident Sandbox ' + suffix;
@@ -187,6 +188,18 @@ test('an incident can be opened, audited and closed in its environment', async (
     fullPage: true,
   });
   await page.getByRole('link', { name: title }).click();
+  await page.getByRole('button', { name: 'Start investigation' }).click();
+  await page.getByRole('button', { name: 'Queue investigation' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Root cause assessment' }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText('INCONCLUSIVE', { exact: true })).toBeVisible();
+  await expect(page.getByText('No evidence recorded.')).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('investigation-inconclusive.png'),
+    fullPage: true,
+  });
+  await page.getByRole('link', { name: 'View incident', exact: true }).click();
   await page
     .getByRole('button', { name: 'Close incident', exact: true })
     .click();
@@ -208,4 +221,22 @@ test('an incident can be opened, audited and closed in its environment', async (
   await expect(
     page.getByText('CLOSE_INCIDENT · OK', { exact: true }),
   ).toBeVisible();
+  await page.getByRole('link', { name: 'ChatOps', exact: true }).click();
+  await page
+    .getByLabel('Conversation title')
+    .fill('Agent browser chat ' + suffix);
+  await page.getByRole('button', { name: 'New conversation' }).click();
+  await page
+    .getByLabel('Question', { exact: true })
+    .fill('What could explain the incident?');
+  await page.getByRole('button', { name: 'Send question' }).click();
+  await expect(
+    page.getByText('The available telemetry does not establish a root cause.', {
+      exact: true,
+    }),
+  ).toBeVisible({ timeout: 15_000 });
+  await page.screenshot({
+    path: testInfo.outputPath('chatops.png'),
+    fullPage: true,
+  });
 });

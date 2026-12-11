@@ -13,12 +13,15 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from opspilot.core.config import Settings
 from opspilot.core.db import create_database_engine
+from opspilot.modules.agents.models import AGENT_KINDS
+from opspilot.modules.agents.service import finish, may_operate
 from opspilot.modules.identity.models import Environment, Project
 from opspilot.modules.incidents.models import JOB_TYPE, Alert, Incident, Outbox
 from opspilot.modules.integrations.models import Integration, Job
 
 logger = logging.getLogger(__name__)
 STREAM = "opspilot:incident-events"
+AGENT_STREAM = "opspilot:agent-jobs"
 
 
 async def claim(engine: AsyncEngine) -> tuple[UUID, datetime] | None:
@@ -27,7 +30,7 @@ async def claim(engine: AsyncEngine) -> tuple[UUID, datetime] | None:
         row = await db.scalar(
             select(Outbox)
             .where(
-                Outbox.job_type == JOB_TYPE,
+                Outbox.job_type.in_((JOB_TYPE, *AGENT_KINDS)),
                 or_(
                     (Outbox.state == "PENDING") & (Outbox.next_attempt_at <= now),
                     (Outbox.state == "SENDING") & (Outbox.lease_until <= now),
@@ -57,13 +60,19 @@ async def deliver(engine: AsyncEngine, broker: Redis, id: UUID, lease: datetime)
             return
         row.lease_until = None
         job_id = UUID(row.payload["job_id"])
-        incident_id = UUID(row.payload["incident_id"])
-        integration_id = UUID(row.payload["integration_id"])
         job = await db.scalar(
             select(Job)
-            .where(Job.id == job_id, Job.environment_id == row.environment_id, Job.kind == JOB_TYPE)
+            .where(
+                Job.id == job_id, Job.environment_id == row.environment_id, Job.kind == row.job_type
+            )
             .with_for_update()
         )
+        if row.job_type in AGENT_KINDS:
+            await deliver_agent(db, broker, row, job)
+            return
+
+        incident_id = UUID(row.payload["incident_id"])
+        integration_id = UUID(row.payload["integration_id"])
         integration = await db.scalar(
             select(Integration.id)
             .join(Environment, Environment.id == Integration.environment_id)
@@ -125,6 +134,39 @@ async def deliver(engine: AsyncEngine, broker: Redis, id: UUID, lease: datetime)
         row.state = "SENT"
         job.state = "SUCCEEDED"
         job.result = {"incident_id": str(incident_id)}
+
+
+async def deliver_agent(db: AsyncSession, broker: Redis, row: Outbox, job: Job | None) -> None:
+    if job is None or job.state != "QUEUED":
+        row.state = "DEAD"
+        return
+    if not await may_operate(db, job.requested_by, job.environment_id):
+        row.state = "DEAD"
+        await finish(db, job, "CANCELLED", "SCOPE_REVOKED")
+        return
+    try:
+        async with asyncio.timeout(3):
+            confirmation = await broker.xadd(
+                AGENT_STREAM,
+                {
+                    "job_id": str(job.id),
+                    "environment_id": str(job.environment_id),
+                    "kind": job.kind,
+                    "event_key": row.idempotency_key,
+                },
+                maxlen=10000,
+            )
+            if not confirmation:
+                raise RedisError("Missing stream acknowledgement")
+    except (RedisError, TimeoutError):
+        if row.attempts >= 7:
+            row.state = "DEAD"
+            await finish(db, job, "FAILED", "BROKER_UNAVAILABLE")
+        else:
+            row.state = "PENDING"
+            row.next_attempt_at = datetime.now(UTC) + timedelta(seconds=min(2**row.attempts, 60))
+        return
+    row.state = "SENT"
 
 
 async def run() -> None:

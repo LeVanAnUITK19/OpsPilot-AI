@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Failure } from '../../components/ui/RequestFeedback';
 import { api, unwrap, type Session } from '../../lib/identity-api';
-import { PageControls, Timestamp } from './Incidents';
+import { PageControls, Timestamp } from '../../components/ui/RecordControls';
 
 export function Audit({
   workspaceId,

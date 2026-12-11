@@ -6,6 +6,7 @@ import {
   Layers3,
   LayoutDashboard,
   Menu,
+  MessageSquare,
   Moon,
   Plug,
   Server,
@@ -35,6 +36,7 @@ function PrimaryNavigation({
     { href: '/integrations', label: 'Integrations', icon: Plug },
     { href: '/resources', label: 'Resources', icon: Server },
     { href: '/incidents', label: 'Incidents', icon: Siren },
+    { href: '/chat', label: 'ChatOps', icon: MessageSquare },
     ...(onboarding
       ? [{ href: '/onboarding', label: 'Set up workspace', icon: Folders }]
       : []),
