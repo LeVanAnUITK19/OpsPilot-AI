@@ -9,7 +9,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M2 | Integrations, discovery, mappings | VERIFIED | E2E-02 passed against a disposable K3s, Prometheus and Loki stack. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48788787127) passed all five jobs. |
 | M3 | Incidents, alerts, dashboard | VERIFIED | Local Alertmanager and broker-outage integration passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48794613126) passed all five jobs, including the live provider dashboard and Playwright. |
 | M4 | Agent, evidence, ChatOps | VERIFIED | Isolated queue and scope tests passed locally. [Provider CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48799693481/job/150034096424) verified Kubernetes, Prometheus and Loki evidence, RCA citations and ChatOps isolation. |
-| M5 | Approval, restart, verification, local Helm, R1 gates | IN_PROGRESS | Live sandbox restart and local Helm verified. Final provider regression and CI checks pending. |
+| M5 | Approval, restart, verification, local Helm, R1 gates | VERIFIED | Isolated Helm and approved Kubernetes restart passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48819047017) passed all five jobs. |
 | M6 | Cache/CDN analytics | NOT_STARTED | — |
 | M7 | Performance Lab + scaling | NOT_STARTED | — |
 | M8 | Defensive security, optional AWS/GitHub/runbook | NOT_STARTED | — |
@@ -151,3 +151,8 @@ The local deterministic assessment provider operates without an external model A
 - The next local diagnostic run bound the PVC and started PostgreSQL. Kubernetes service links populated `POSTGRES_PORT` with a URL, which failed the application's typed settings during migration. The chart now disables service link injection and uses DNS for service discovery.
 - Local `bash tests/smoke/provider-stack.sh --helm-only` passed in WSL with a fresh k3d cluster. It installed the chart, served the web and database-backed API readiness, verified Alembic head `0006_remediation`, denied a direct web-to-PostgreSQL connection, uninstalled the release and deleted the test cluster and Compose volume.
 - GitHub Actions passed all five jobs on `494a46c`, including the complete provider stack and its lost-executor-result reconciliation test. [CI run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48818047235)
+- GitHub Actions passed all five jobs on `b71e52b`: Backend checks, Web checks, Compose smoke and browser tests, Connector provider checks, and Repository and image scans. The full provider run exercised admission denial for changes outside the restart annotation, an actual rollout, an expired execution lease without a duplicate patch, independent reconciliation, and an approved HTTP recovery profile that kept the incident triaged while errors persisted. Retrying with the approved HTTP profile kept the original rollout binding and still failed. A readiness-only retry returned HTTP 409. [CI run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48819047017) · [Provider job](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48819047017/job/150102554664)
+
+### Release scope
+
+The Compose provider suite verifies remediation against a sandbox fixture in k3d. The Helm smoke deploys the default chart with the executor disabled. A complete browser-driven R1 rehearsal from Alertmanager through report export across the two sandbox environments remains a release acceptance check.
