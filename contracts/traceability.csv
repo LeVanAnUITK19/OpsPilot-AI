@@ -1,0 +1,59 @@
+requirement_id,priority,milestone,feature,test_id,acceptance,status
+FR-01,P0,M1,Authentication,TC-01,Đăng nhập tạo opaque session; Argon2id; logout thu hồi session; mutation thiếu CSRF bị từ chối.,PASS
+FR-02,P0,M1,Authorization,TC-02,"RBAC theo workspace và environment grants; resource ngoài scope trả 404, thiếu quyền trong scope trả 403; test chéo hai environment.",PASS
+FR-33,P0,M1,Workspace/project management,TC-33,"Bootstrap một workspace; Admin tạo project, tên unique trong workspace; không tự đăng ký SaaS; list chỉ scope cho phép.",PASS
+FR-34,P0,M1,Environment management,TC-34,"Admin tạo dev/staging/sandbox/production; P0 production chỉ read-only; hai environment độc lập, timezone UI configurable.",PASS
+FR-35,P0,M1,Membership and grants,TC-35,"Admin tạo/vô hiệu user, cấp membership/grant; thu hồi quyền hiệu lực ngay, vô hiệu user hủy session.",PASS
+FR-03,P0,M2,Integration configuration,TC-03,Admin tạo/sửa connector endpoint và secret reference; validation network/credential/scope; không trả secret.,NOT_RUN
+FR-04,P0,M2,Discovery,TC-04,"Liệt kê resource K8s được phép; lưu UID, kind, namespace, freshness; missing/stale không gán Healthy.",NOT_RUN
+FR-31,P0,M2,Multi-environment support,TC-31,Connector và cache key gắn env; mỗi env có nhiều integration; không truy vấn nhầm scope.,NOT_RUN
+FR-36,P0,M2,Connection validation,TC-36,"Test riêng reachability, TLS, auth, capability; trạng thái CONNECTED/DEGRADED/DISCONNECTED/REVOKED; không yêu cầu đủ 4 data source.",NOT_RUN
+FR-37,P0,M2,Service mapping,TC-37,Map resource UID với metrics/log labels theo env; ambiguous → cần admin xác nhận; không đoán cross-service.,NOT_RUN
+FR-38,P0,M2,Credential lifecycle,TC-38,"Rotate/revoke secret reference, audit metadata; verify trước activate; revoke vô hiệu job chưa chạy; không expose credential trong API.",NOT_RUN
+FR-39,P0,M2,Integration health,TC-39,"Job định kỳ kiểm tra capability/freshness, UI last checked, error code và degraded reason.",NOT_RUN
+FR-05,P0,M3,Overview,TC-05,"Dashboard hiển thị số service healthy/unknown, incident, metrics nếu khả dụng; mỗi số có source/time; missing khác zero.",NOT_RUN
+FR-06,P0,M3,Webhook ingest,TC-06,"Alertmanager xác thực per-integration credential, size limit, schema; trả 202 sau DB commit.",NOT_RUN
+FR-07,P0,M3,Dedup,TC-07,"Alert episode theo env/integration/fingerprint/startsAt, duplicate cập nhật last seen; event cũ không override trạng thái mới; resolved không tự đóng incident.",NOT_RUN
+FR-08,P0,M3,Manual incident,TC-08,"Operator tạo title, severity, resource optional, time window; scope server validate; idempotency.",NOT_RUN
+FR-09,P0,M3,Incident browsing,TC-09,"List/filter/pagination, detail/timeline; chỉ dữ liệu đúng scope.",NOT_RUN
+FR-23,P0,M3,Incident lifecycle,TC-23,Transition hợp lệ + optimistic version; đóng RESOLVED hoặc false positive/cancelled có lý do; audit.,NOT_RUN
+FR-25,P0,M3,Audit,TC-25,"Append-only ở app, actor/action/resource/time/request id/result; redacted; admin không có endpoint sửa/xóa.",NOT_RUN
+FR-10,P0,M4,Investigation jobs,TC-10,202 sau durable commit+outbox; một active run/incident; job retry có giới hạn; có polling.,NOT_RUN
+FR-11,P0,M4,Prometheus tool,TC-11,"Template query allowlist, resource mapping, bounded window/points; empty khác error.",NOT_RUN
+FR-12,P0,M4,Kubernetes tool,TC-12,Đọc pod/deployment/events/log bounded; không exec/secret; UID/scope kiểm tra.,NOT_RUN
+FR-13,P0,M4,Loki tool,TC-13,"Log template theo labels verified, redaction, limit; không arbitrary LogQL.",NOT_RUN
+FR-14,P0,M4,Agent orchestration,TC-14,"Planner chọn capability, thu evidence, budget/timeouts; kết thúc partial/inconclusive nếu thiếu dữ liệu.",NOT_RUN
+FR-15,P0,M4,Evidence,TC-15,"Lưu source, observation time, query template, redacted bounded output, tool execution ID, truncation và integrity hash.",NOT_RUN
+FR-16,P0,M4,RCA,TC-16,"Summary, impact, hypothesis, supporting/contradicting IDs, confidence qualitative, missing evidence; reject reference không cùng run/scope.",NOT_RUN
+FR-17,P0,M4,ChatOps,TC-17,"Session theo env; 202 message/job; user/assistant messages; read-only tools; polling, no mutation.",NOT_RUN
+FR-26,P0,M4,Cancellation,TC-26,Cooperative cancellation investigation/chat; stale jobs fail/reconcile; mutation không coi cancellation là rollback.,NOT_RUN
+FR-18,P0,M5,Action proposal,TC-18,"Operator tạo proposal từ evidence, immutable canonical payload, target UID, verification profile, policy version; Agent chỉ đề xuất nháp.",NOT_RUN
+FR-19,P0,M5,Approval,TC-19,Approver khác proposer; approve/reject reason; expiry 15m default; optimistic version; không self approval.,NOT_RUN
+FR-20,P0,M5,Executor,TC-20,Claim atomic một lần; recheck grant/policy/hash/expiry/UID/resourceVersion và env; UNKNOWN khi external result không rõ.,NOT_RUN
+FR-21,P0,M5,Restricted restart,TC-21,"Chỉ restart Deployment sandbox allowlisted, non-GitOps; cooldown 10m; one in-flight/target; patch đúng annotation, không shell.",NOT_RUN
+FR-22,P0,M5,Recovery verification,TC-22,"Readiness + symptom metrics theo profile, 3 cửa sổ đủ dữ liệu; PASSED/FAILED/INCONCLUSIVE; không tự đóng incident.",NOT_RUN
+FR-24,P0,M5,Incident report,TC-24,"Markdown/JSON: timeline, evidence, RCA, decision, execution, verification; không raw secret; nguồn và timestamps.",NOT_RUN
+FR-CACHE-01,P1,M6,Cache metrics,TC-CACHE-01,"Hits/misses per layer, source/time, delta counters; reset-safe; not available != zero.",NOT_RUN
+FR-CACHE-02,P1,M6,Hit ratio,TC-CACHE-02,hits/(hits+misses) trong cùng scope/window; denom zero → null; CDN status khác báo riêng.,NOT_RUN
+FR-CACHE-03,P1,M6,CDN analytics,TC-CACHE-03,"Cloudflare connector read-only theo zone được cấp; cache status, origin request/bytes nếu API/gói hỗ trợ.",NOT_RUN
+FR-CACHE-04,P1,M6,Evictions and latency,TC-CACHE-04,"Redis exporter/approved provider metrics: evictions, expirations, memory, latency nếu có; không đọc key values.",NOT_RUN
+FR-CACHE-05,P1,M6,AI cache recommendation,TC-CACHE-05,"Correlate hit ratio, origin latency, DB query metrics; hypothesis evidence, no automatic TTL changes.",NOT_RUN
+FR-PERF-01,P1,M7,Test profile,TC-PERF-01,"Operator chọn registered target, fixed scenario template, bounded VU/duration, thresholds; không arbitrary script/URL.",NOT_RUN
+FR-PERF-02,P1,M7,Target authorization,TC-PERF-02,"Admin đăng ký sandbox target do mình kiểm soát, verify ownership and network allowlist; expires/revocable; no public/production target in baseline.",NOT_RUN
+FR-PERF-03,P1,M7,Controlled execution,TC-PERF-03,"Approver độc lập duyệt immutable test config; isolated runner revalidates target/policy, budget and single run per env; no AI initiation.",NOT_RUN
+FR-PERF-04,P1,M7,Monitoring results,TC-PERF-04,"Polling progress; record requested/actual load, throughput, errors, P50/P95/P99, duration, generator saturation and SLO pass/fail.",NOT_RUN
+FR-PERF-05,P1,M7,Cancellation and limits,TC-PERF-05,"Kill switch, timeout, bounded requests/resources, abort on health guardrail; revoked target stops future calls; partial result labeled.",NOT_RUN
+FR-PERF-06,P1,M7,Comparison,TC-PERF-06,Compare runs only comparable environment/config/workload/window/cache state; differences disclosed; no false improvement claim.,NOT_RUN
+FR-PERF-07,P1,M7,AI bottleneck analysis,TC-PERF-07,Read-only summary + observed infra time series and evidence; distinguish correlation and cause; no run execution tool.,NOT_RUN
+FR-SCALE-01,P1,M7,Scaling telemetry,TC-SCALE-01,"K8s HPA desired/current replicas, conditions, CPU/memory if available; AWS ASG later read-only.",NOT_RUN
+FR-SCALE-02,P1,M7,Scaling evaluation,TC-SCALE-02,"Correlate approved test run with scaling timeline, stabilization, error rate; no guarantee of scaling; no auto changes.",NOT_RUN
+FR-SEC-01,P1,M8,Security event ingest,TC-SEC-01,"Read-only WAF/edge provider event or synthetic replay; record provenance, event time, classification and blocked/allowed status; mask sensitive fields.",NOT_RUN
+FR-SEC-02,P1,M8,Traffic anomaly,TC-SEC-02,Compare equivalent time windows and baseline; insufficient baseline → unknown; annotate known test/deploy/campaign events.,NOT_RUN
+FR-SEC-03,P1,M8,Suspected DDoS analysis,TC-SEC-03,Evidence-based suspected/confirmed-by-provider/benign/inconclusive; traffic spike alone not confirmation; no attack generation.,NOT_RUN
+FR-SEC-04,P1,M8,WAF analytics,TC-SEC-04,"Aggregated matches/actions/source, limited by provider capability and permissions; no arbitrary rule mutation.",NOT_RUN
+FR-SEC-05,P1,M8,Defensive recommendation,TC-SEC-05,"Review WAF, existing limits, origin health and escalation; confidence and supporting evidence; no autonomous security action.",NOT_RUN
+FR-27,P1,M8,Runbook retrieval,TC-27,"Optional RAG with document version, scoped retrieval, citations, redaction; text never grants authority.",NOT_RUN
+FR-28,P1,M8,GitHub integration,TC-28,Read-only deployment metadata and commit reference scoped repository; correlation not proof.,NOT_RUN
+FR-29,P1,M8,AWS integration,TC-29,"AssumeRole scoped account/region/resource, EC2/CloudWatch read-only; no mutation.",NOT_RUN
+FR-30,P1,M8,GitOps remediation,TC-30,"Optional PR-only desired-state change, separate policy/approval; branch protection and human merge; verification via sync/rollout. Requires ADR before enabling write.",NOT_RUN
+FR-32,P1,M8,Notifications,TC-32,"Optional configured destination, bounded retries, no sensitive logs, audit delivery.",NOT_RUN

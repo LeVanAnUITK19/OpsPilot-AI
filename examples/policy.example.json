@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "note": "Illustrative sandbox policy; validate against environment inventory before activation. Not active configuration.",
+  "investigation": {
+    "max_tool_calls": 8,
+    "max_wall_seconds": 90,
+    "max_read_retries": 2,
+    "max_window_seconds": 3600,
+    "max_metric_points": 500,
+    "max_log_rows": 100,
+    "max_redacted_result_bytes": 16384
+  },
+  "remediation": {
+    "enabled": false,
+    "allowed_stage": "SANDBOX",
+    "allowed_actions": ["restart_deployment"],
+    "allowed_resource_ids": [],
+    "allow_gitops_managed": false,
+    "approval_ttl_seconds": 900,
+    "cooldown_seconds": 600,
+    "independent_approval": true
+  },
+  "performance": {
+    "enabled": false,
+    "allowed_stage": "SANDBOX",
+    "allowed_target_ids": [],
+    "max_virtual_users": 20,
+    "max_duration_seconds": 120,
+    "max_requests_per_second": 10,
+    "max_requests_per_run": 1200,
+    "max_global_concurrent_runs": 1,
+    "independent_approval": true,
+    "allow_public_targets": false,
+    "allow_user_scripts": false,
+    "require_health_guardrail": true
+  }
+}

@@ -1,0 +1,17 @@
+# Illustrative only; not a deployed config; do not store real secrets.
+project: Demo
+stage: SANDBOX
+namespace_allowlist: [demo-a]
+integrations:
+  - kind: KUBERNETES
+    auth_method: in_cluster
+    secret_ref: null
+  - kind: PROMETHEUS
+    endpoint: http://prometheus.monitoring.svc:9090
+    secret_ref: local-vault://demo-a/prometheus
+  - kind: LOKI
+    endpoint: http://loki.monitoring.svc:3100
+    secret_ref: local-vault://demo-a/loki
+  - kind: ALERTMANAGER
+    secret_ref: local-vault://demo-a/alertmanager-webhook
+# Actual service names, TLS, DNS and auth depend on deployment; no public exposure.

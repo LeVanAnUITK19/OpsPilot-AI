@@ -1,0 +1,131 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Failure } from '../components/ui/RequestFeedback';
+import { Login } from '../features/auth/Login';
+import { Overview } from '../features/overview/Overview';
+import { Projects } from '../features/tenancy/Projects';
+import { Team } from '../features/tenancy/Team';
+import {
+  api,
+  csrf,
+  RequestError,
+  unwrap,
+  type Session,
+} from '../lib/identity-api';
+import { AppShell } from './AppShell';
+import { useScope } from './scope';
+
+function SignedIn({ session }: { session: Session }) {
+  const scope = useScope(session);
+  const [timezone, setTimezone] = useState(() => {
+    const preferred = localStorage.getItem('opspilot-timezone');
+    const fallback = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return preferred &&
+      (preferred === 'UTC' ||
+        Intl.supportedValuesOf('timeZone').includes(preferred))
+      ? preferred
+      : fallback;
+  });
+  const logout = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/auth/logout', { params: { header: csrf(session) } }),
+      ),
+    onSuccess: () => window.location.replace('/login'),
+    onError: (error) => {
+      if (error instanceof RequestError && error.status === 401)
+        window.location.replace('/login');
+    },
+  });
+
+  const path = window.location.pathname;
+  let content;
+  switch (path) {
+    case '/projects':
+    case '/environments':
+    case '/onboarding':
+      content = (
+        <Projects
+          session={session}
+          scope={scope}
+          mode={path.slice(1) as 'projects' | 'environments' | 'onboarding'}
+        />
+      );
+      break;
+    case '/settings/team':
+      content = scope.admin ? (
+        <Team key={scope.workspaceId} scope={scope} session={session} />
+      ) : (
+        <div className="panel">
+          <h1>Members &amp; access</h1>
+          <p>
+            {scope.workspaces.isPending
+              ? 'Loading workspace…'
+              : 'Administrator access is required.'}
+          </p>
+        </div>
+      );
+      break;
+    default:
+      content = (
+        <Overview
+          environment={scope.environment}
+          timezone={timezone}
+          onTimezoneChange={(value) => {
+            setTimezone(value);
+            localStorage.setItem('opspilot-timezone', value);
+          }}
+        />
+      );
+  }
+
+  return (
+    <AppShell
+      scope={scope}
+      signingOut={logout.isPending}
+      onSignOut={() => logout.mutate()}
+    >
+      <Failure
+        error={
+          scope.workspaces.error ??
+          scope.projects.error ??
+          scope.environments.error ??
+          logout.error
+        }
+      />
+      {content}
+    </AppShell>
+  );
+}
+
+export function App() {
+  const session = useQuery({
+    queryKey: ['session'],
+    queryFn: async () => unwrap(await api.GET('/auth/me')),
+    retry: false,
+  });
+
+  if (session.isPending)
+    return (
+      <main className="login-screen">
+        <p role="status">Checking your session…</p>
+      </main>
+    );
+  if (session.error instanceof RequestError && session.error.status === 401)
+    return <Login />;
+  if (session.error || !session.data) {
+    return (
+      <main className="login-screen">
+        <div className="panel">
+          <h1>Sign-in is temporarily unavailable</h1>
+          <Failure error={session.error} />
+          <button type="button" onClick={() => void session.refetch()}>
+            Try again
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  return <SignedIn key={session.data.user.id} session={session.data} />;
+}
