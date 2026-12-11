@@ -19,7 +19,7 @@ x-backend: &backend
 
 services:
   postgres:
-    image: postgres:18-bookworm@sha256:e742a2668255221388004f3a42b6150a2103f5054ab3a4a93ae9e4f01e551c35
+    image: postgres:18-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-opspilot}
       POSTGRES_USER: ${POSTGRES_USER:-opspilot}

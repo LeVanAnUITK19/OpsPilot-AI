@@ -35,9 +35,16 @@ test('mobile navigation supports keyboard focus and stays within the viewport', 
   await page.keyboard.press('Enter');
   const drawer = page.getByRole('dialog', { name: 'Navigation' });
   await expect(drawer).toBeVisible();
-  await drawer.getByRole('link', { name: 'System status' }).click();
+  await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
   await expect(menu).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await drawer.getByRole('link', { name: 'System status' }).click();
+  await expect(drawer).toBeHidden();
+  await expect(
+    page.getByRole('region', { name: 'System status' }),
+  ).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,
   );

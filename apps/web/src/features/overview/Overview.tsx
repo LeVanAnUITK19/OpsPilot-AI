@@ -67,6 +67,7 @@ export function Overview() {
           className="panel status-panel"
           id="system-status"
           aria-labelledby="status-title"
+          tabIndex={-1}
         >
           <div className="panel-heading">
             <div>

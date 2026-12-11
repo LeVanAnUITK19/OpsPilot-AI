@@ -161,9 +161,11 @@ jobs:
           docker compose pull postgres redis
           mkdir -p "$RUNNER_TEMP/image-scan/cache"
           images=$(docker compose config --images | sort -u)
+          scan_status=0
           while IFS= read -r image; do
             echo "Scanning $image"
             image_id=$(docker image inspect --format '{{.Id}}' "$image")
             docker save -o "$RUNNER_TEMP/image-scan/target.tar" "$image_id"
-            docker run --rm -v "$RUNNER_TEMP/image-scan:/scan" "$TRIVY_IMAGE" --cache-dir /scan/cache image --input /scan/target.tar --scanners vuln --severity CRITICAL --exit-code 1
+            docker run --rm -v "$RUNNER_TEMP/image-scan:/scan" "$TRIVY_IMAGE" --cache-dir /scan/cache image --input /scan/target.tar --scanners vuln --severity CRITICAL --exit-code 1 || scan_status=1
           done <<< "$images"
+          exit "$scan_status"
