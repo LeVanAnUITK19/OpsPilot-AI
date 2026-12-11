@@ -11,10 +11,12 @@ from redis.backoff import NoBackoff
 from sqlalchemy.exc import SQLAlchemyError
 
 from opspilot.api.router import router
+from opspilot.connectors.transport import Policy
 from opspilot.core.config import Settings
 from opspilot.core.db import create_database_engine
 from opspilot.core.errors import ApiError, error_response
 from opspilot.modules.identity import admin, auth, tenancy
+from opspilot.modules.integrations.router import router as integrations_router
 
 
 @asynccontextmanager
@@ -31,6 +33,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.database = database
     app.state.broker = broker
     app.state.settings = settings
+    app.state.connector_policy = Policy(
+        settings.connector_policy_file, settings.connector_secrets_dir
+    )
     try:
         yield
     finally:
@@ -44,7 +49,7 @@ app = FastAPI(
     title="OpsPilot AI", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None
 )
 app.include_router(router)
-for module_router in (auth.router, tenancy.router, admin.router):
+for module_router in (auth.router, tenancy.router, admin.router, integrations_router):
     app.include_router(module_router, prefix="/api/v1")
 
 

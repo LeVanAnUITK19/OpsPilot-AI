@@ -6,7 +6,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 |---|---|---|---|
 | M0 | Foundation, Compose, CI, contracts | VERIFIED | Local checks and Compose smoke passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48752081273) passed all four jobs. |
 | M1 | Identity, project, environment, RBAC | VERIFIED | TC-01, TC-02 and TC-33 through TC-35 passed locally. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48759588424) passed all four jobs. |
-| M2 | Integrations, discovery, mappings | NOT_STARTED | — |
+| M2 | Integrations, discovery, mappings | IN_PROGRESS | Implementation and contract checks in progress. Real provider verification is tracked below. |
 | M3 | Incidents, alerts, dashboard | NOT_STARTED | — |
 | M4 | Agent, evidence, ChatOps | NOT_STARTED | — |
 | M5 | Approval, restart, verification, local Helm, R1 gates | NOT_STARTED | — |
@@ -68,3 +68,17 @@ Next milestone is M1, covering identity, sessions, workspace/project/environment
 ### Security and scope
 
 Session tokens and the CSRF seed are stored as hashes. The session cookie is HttpOnly and SameSite=Lax, with Secure on HTTPS. Redis counts sign-in attempts. PostgreSQL remains authoritative for session revocation, membership and grants. The API rechecks workspace scope and role on each protected request. M1 exposes the v2.0 project/environment list and create routes and handles production as a read-only operational stage. Account and tenancy tables would be removed by a downgrade below `0002_identity`.
+
+## M2 Connector registry, discovery and mapping
+
+**Branch** `feature/connector-registry`, stacked on verified M1 at `9b71b0f` because the foundation branches have yet to merge to `main`.
+
+- FR-03 / FR-36 / FR-38 / FR-39. Read-only provider adapters, policy-bound configuration, separate connection checks, rotate-after-verification and revoke, audit metadata and periodic checks. Credential references stay server-side. The worker uses exact private origin/CIDR approval, validates all resolved addresses, pins the connection, checks TLS, and rejects redirects. HTTP requires explicit local approval and carries no bearer credential.
+- FR-04 / FR-31 / FR-37. PostgreSQL-backed discovery jobs bind the environment, actor and connector version and deduplicate `Idempotency-Key`. Kubernetes inventory uses UID and namespaced pages. A completed discovery can mark missing resources stale and invalidate their mappings. Prometheus and Loki mappings use exact selectors and require observed matching series for verification.
+- Migration `0003_connectors` adds the approved connector, credential, resource and mapping tables and the shared v2.0 job, idempotency and audit tables needed by M2. The OpenAPI and reference DDL remain the contract sources. Alertmanager ingest stays in M3.
+- The web uses generated contract types for environment-scoped Integrations and Resources pages. `tests/smoke/provider-stack.sh` provisions the three real local providers on a disposable Docker network and exercises configuration, TLS and authorization, discovery, rotation, freshness and mappings.
+
+### Verification
+
+- Local `uv run --locked ruff check . ../../tests/smoke`, `uv run --locked mypy src migrations tests`, `uv run --locked pytest -p no:cacheprovider` (13 tests) and `uv run --locked openapi-spec-validator ../../contracts/openapi.yaml` passed. The provider unit tests cover allowlist binding, DNS pinning, provider scope validation and selector quoting.
+- Local generated-client verification, ESLint, TypeScript and Vite build passed. The first provider stack build hit concurrent exports to the same API image tag. Compose now builds that image through the API service and reuses it for the migration and worker services. Full provider and hosted CI results are pending.

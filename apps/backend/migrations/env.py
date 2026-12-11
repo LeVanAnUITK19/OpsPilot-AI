@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from opspilot.core.config import Settings
-from opspilot.modules.identity.models import Base
+from opspilot.modules.integrations.models import Base
 
 settings = Settings()  # type: ignore[call-arg]  # BaseSettings loads the password from the environment.
 

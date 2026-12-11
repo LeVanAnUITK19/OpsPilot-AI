@@ -5,6 +5,8 @@ import {
   LayoutDashboard,
   Menu,
   Moon,
+  Plug,
+  Server,
   Sun,
   Users,
   X,
@@ -28,6 +30,8 @@ function PrimaryNavigation({
     { href: '/overview#system-status', label: 'System status', icon: Activity },
     { href: '/projects', label: 'Projects', icon: Folders },
     { href: '/environments', label: 'Environments', icon: Layers3 },
+    { href: '/integrations', label: 'Integrations', icon: Plug },
+    { href: '/resources', label: 'Resources', icon: Server },
     ...(onboarding
       ? [{ href: '/onboarding', label: 'Set up workspace', icon: Folders }]
       : []),

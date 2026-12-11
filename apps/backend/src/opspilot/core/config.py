@@ -1,6 +1,7 @@
+from pathlib import Path
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
 
@@ -16,6 +17,9 @@ class Settings(BaseSettings):
     redis_host: str = "redis"
     redis_port: int = 6379
     public_origin: str = "https://localhost"
+    connector_policy_file: Path | None = None
+    connector_secrets_dir: Path | None = None
+    connector_health_seconds: int = Field(default=60, ge=5, le=3600)
 
     @field_validator("public_origin")
     @classmethod

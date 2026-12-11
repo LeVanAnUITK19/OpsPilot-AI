@@ -139,4 +139,11 @@ test('an admin can create scope and grant a viewer access to just that environme
   await expect(
     page.getByText('Administrator access is required.'),
   ).toBeVisible();
+  await page.getByRole('link', { name: 'Integrations', exact: true }).click();
+  await expect(
+    page.getByText('No integrations are configured in this environment.'),
+  ).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Add integration' })).toHaveCount(
+    0,
+  );
 });

@@ -1,0 +1,30 @@
+services:
+  api:
+    environment:
+      CONNECTOR_POLICY_FILE: /fixtures/policy.json
+      CONNECTOR_SECRETS_DIR: /fixtures
+    volumes:
+      - ${OPSPILOT_M2_FIXTURES:?Set the disposable fixture directory}:/fixtures:ro
+    networks: [edge, data, providers]
+  connector_worker:
+    environment:
+      CONNECTOR_POLICY_FILE: /fixtures/policy.json
+      CONNECTOR_SECRETS_DIR: /fixtures
+      CONNECTOR_HEALTH_SECONDS: '5'
+    volumes:
+      - ${OPSPILOT_M2_FIXTURES:?Set the disposable fixture directory}:/fixtures:ro
+    networks: [data, providers]
+  m2-prometheus:
+    image: prom/prometheus:v3.8.1@sha256:2b6f734e372c1b4717008f7d0a0152316aedd4d13ae17ef1e3268dbfaf68041b
+    volumes:
+      - ../../tests/fixtures/providers/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    networks: [providers]
+  m2-loki:
+    image: grafana/loki:3.7.0@sha256:c316b7c7589a5eeca843b6926c7446149d18300b79ac8538dc4ae063bc478da2
+    command: ['-config.file=/etc/loki/config.yml']
+    volumes:
+      - ../../tests/fixtures/providers/loki.yml:/etc/loki/config.yml:ro
+    networks: [providers]
+networks:
+  providers:
+    name: opspilot-m2-providers

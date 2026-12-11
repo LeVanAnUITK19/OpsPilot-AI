@@ -4,7 +4,7 @@
 
 An independent AIOps platform for connecting existing infrastructure and observability systems, investigating incidents with evidence, evaluating performance, and enabling controlled remediation.
 
-**Status:** Design baseline v2.0 with M0 foundation and M1 identity and tenancy. See [PLANS.md](PLANS.md) for verification status. Product UI, API identifiers, commit messages and source code are in English. Engineering explanations are in Vietnamese.
+**Status:** Design baseline v2.0 with foundation, identity and tenancy, and read-only Kubernetes, Prometheus and Loki connectors. See [PLANS.md](PLANS.md) for verification status. Product UI, API identifiers, commit messages and source code are in English. Engineering explanations are in Vietnamese.
 
 ## Product capabilities (planned)
 
@@ -54,6 +54,14 @@ Sign in at [the local OpsPilot console](http://127.0.0.1:8080/login). Use **Proj
 Sessions expire after 12 hours. The browser stores the session in an HttpOnly cookie and keeps CSRF tokens in memory. Mutations require the configured `PUBLIC_ORIGIN`, which defaults in Compose to `http://127.0.0.1:$WEB_PORT`. Open that exact origin, or configure a different loopback origin before starting Compose. HTTPS origins use Secure cookies. HTTP is limited to loopback.
 
 Stop the stack with `docker compose --env-file .env -f deploy/compose/compose.yml down --remove-orphans`. The named PostgreSQL volume persists across normal teardowns. Use `down --volumes` only when you intend to erase that local project's data. If a startup fails, inspect `docker compose ... logs migrate api` with the same file and environment options. Revision `0002_identity` adds the seven M1 tables. Downgrading below it removes those tables and their data. Use that downgrade only on disposable data or under an approved recovery plan.
+
+### Configure read-only connectors
+
+Provision the target allowlist outside the repository and mount it read-only in both `api` and `connector_worker`. Set `CONNECTOR_POLICY_FILE` to its in-container path and `CONNECTOR_SECRETS_DIR` to a read-only directory of short-lived bearer credentials. Attach both containers to the authorized private provider network. Use a least-privilege Kubernetes service account with list access to deployments, pods, services, and endpoint slices in the configured namespaces. The policy binds each provider origin, approved CIDR, credential reference, namespace, and optional Loki tenant to an environment UUID. [Policy example](examples/connector-policy.json)
+
+Open **Integrations** to register the approved endpoint, run **Test connection**, then start Kubernetes discovery. On **Resources**, choose a discovered resource and an approved Prometheus or Loki source. Enter an observed service label to confirm the mapping. A label without matching telemetry stays unverified. For Prometheus, M2 validates the fixed `up` metric with exact namespace/service labels. Loki checks matching series in the previous 15 minutes. No provider responds until its environment and private route have been authorized in the policy.
+
+Run `bash tests/smoke/provider-stack.sh` on a disposable Linux amd64 Docker host to provision an isolated K3s cluster, Prometheus and Loki, run the provider checks, and remove the test stack. This command needs unused local ports 16443 and 18082.
 
 ### Development checks
 

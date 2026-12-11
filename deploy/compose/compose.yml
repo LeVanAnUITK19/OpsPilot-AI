@@ -1,8 +1,7 @@
 name: opspilot
 
 x-backend: &backend
-  image: opspilot-backend:m1
-  build: ../../apps/backend
+  image: opspilot-backend:m2
   environment:
     POSTGRES_DB: ${POSTGRES_DB:-opspilot}
     POSTGRES_USER: ${POSTGRES_USER:-opspilot}
@@ -51,6 +50,7 @@ services:
 
   migrate:
     <<: *backend
+    pull_policy: never
     command: ['alembic', 'upgrade', 'head']
     depends_on:
       postgres:
@@ -58,6 +58,7 @@ services:
 
   api:
     <<: *backend
+    build: ../../apps/backend
     networks:
       - edge
       - data
@@ -78,8 +79,17 @@ services:
       timeout: 5s
       retries: 20
 
+  connector_worker:
+    <<: *backend
+    pull_policy: never
+    command: ['python', '-m', 'opspilot.modules.integrations.worker']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   web:
-    image: opspilot-web:m1
+    image: opspilot-web:m2
     build:
       context: ../..
       dockerfile: apps/web/Dockerfile
