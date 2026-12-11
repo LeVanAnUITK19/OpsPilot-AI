@@ -10,7 +10,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M3 | Incidents, alerts, dashboard | VERIFIED | Local Alertmanager and broker-outage integration passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48794613126) passed all five jobs, including the live provider dashboard and Playwright. |
 | M4 | Agent, evidence, ChatOps | VERIFIED | Isolated queue and scope tests passed locally. [Provider CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48799693481/job/150034096424) verified Kubernetes, Prometheus and Loki evidence, RCA citations and ChatOps isolation. |
 | M5 | Approval, restart, verification, local Helm, R1 gates | VERIFIED | Isolated Helm and approved Kubernetes restart passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48819047017) passed all five jobs. |
-| M6 | Cache/CDN analytics | IN_PROGRESS | Isolated Redis, CDN fixture, ChatOps, and Helm passed. Hosted CI pending. |
+| M6 | Cache/CDN analytics | VERIFIED | Isolated Redis and CDN fixture passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48825539239) passed all five jobs. Live Cloudflare zone verification pending. |
 | M7 | Performance Lab + scaling | NOT_STARTED | — |
 | M8 | Defensive security, optional AWS/GitHub/runbook | NOT_STARTED | — |
 | M9 | Optional cloud deployment, release, portfolio | NOT_STARTED | — |
@@ -172,6 +172,7 @@ The Compose provider suite verifies remediation against a sandbox fixture in k3d
 - Local Ruff formatting and lint, OpenAPI validation, generated API client check, Prettier, ESLint, TypeScript, `npm test` (3 tests) and Vite build passed. Vitest's default worker spawn was denied by the Windows sandbox, then passed when rerun with process-launch permission.
 - Local `bash tests/smoke/provider-stack.sh` passed in a disposable WSL Docker and k3d environment. The Redis telemetry ACL denied a key read. The system observed 3 hits and 1 miss from Redis through Prometheus, stored aggregate snapshots, and denied a cross-environment read. The synthetic Cloudflare TLS fixture returned 30 HIT, 10 MISS and 50 BYPASS requests, with the ratio at 75% and origin bytes unavailable. The ChatOps reply linked scoped cache evidence.
 - Helm lint, template with cache enabled, and isolated install, readiness, Alembic head `0007_analytics`, metadata check, network isolation and uninstall passed. The standard chart keeps cache reads opt-in.
+- GitHub Actions passed Backend checks, Web checks, Compose smoke and browser tests, Connector provider checks, and Repository and image scans on `ddae599`. The provider suite verified the Redis and CDN fixtures. Playwright exercised the Cache Analytics page and captured its disabled deployment state. [CI run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48825539239) · [Provider job](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48825539239/job/150125639133)
 
 ### Provider coverage
 
