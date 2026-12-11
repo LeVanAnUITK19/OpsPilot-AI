@@ -116,6 +116,23 @@ def upgrade() -> None:
         )"""
     )
 
+    op.execute(
+        """CREATE TABLE jobs (
+          id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+          environment_id uuid NOT NULL REFERENCES environments(id),
+          requested_by uuid REFERENCES users(id),
+          kind text NOT NULL,
+          state text NOT NULL DEFAULT 'QUEUED' CHECK (
+            state IN ('QUEUED','RUNNING','SUCCEEDED','FAILED','CANCELLED')
+          ),
+          result jsonb,
+          error_code text,
+          lease_until timestamptz,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          UNIQUE(environment_id,id)
+        )"""
+    )
+
 
 def downgrade() -> None:
     op.drop_table("jobs")

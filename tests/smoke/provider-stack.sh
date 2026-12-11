@@ -39,6 +39,7 @@ echo "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0  $tool" |
 chmod 0700 "$tool"
 docker compose config --quiet
 docker compose up --build --wait --wait-timeout 120
+docker compose run --rm migrate alembic check
 export OPSPILOT_M2_CIDR
 OPSPILOT_M2_CIDR=$(docker network inspect --format '{{(index .IPAM.Config 0).Subnet}}' opspilot-m2-providers)
 KUBECONFIG="$OPSPILOT_M2_FIXTURES/kubeconfig" "$tool" cluster create "$cluster" \
