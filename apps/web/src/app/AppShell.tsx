@@ -1,38 +1,118 @@
 import {
   Activity,
-  ChevronRight,
+  Folders,
   Layers3,
   LayoutDashboard,
   Menu,
   Moon,
   Sun,
+  Users,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import brandMark from '../../../../assets/brand/favicon.svg';
 import { Button } from '../components/ui/Button';
+import type { Scope } from './scope';
 
-function PrimaryNavigation({ onNavigate }: { onNavigate?: () => void }) {
+function PrimaryNavigation({
+  admin,
+  onboarding,
+  onNavigate,
+}: {
+  admin: boolean;
+  onboarding: boolean;
+  onNavigate?: () => void;
+}) {
+  const links = [
+    { href: '/overview', label: 'Overview', icon: LayoutDashboard },
+    { href: '/overview#system-status', label: 'System status', icon: Activity },
+    { href: '/projects', label: 'Projects', icon: Folders },
+    { href: '/environments', label: 'Environments', icon: Layers3 },
+    ...(onboarding
+      ? [{ href: '/onboarding', label: 'Set up workspace', icon: Folders }]
+      : []),
+    ...(admin
+      ? [{ href: '/settings/team', label: 'Members & access', icon: Users }]
+      : []),
+  ];
+
+  const path =
+    window.location.pathname === '/' ? '/overview' : window.location.pathname;
   return (
     <nav className="primary-nav" aria-label="Main navigation">
-      <a
-        className="nav-link"
-        href="/overview"
-        aria-current="page"
-        onClick={onNavigate}
-      >
-        <LayoutDashboard size={20} aria-hidden="true" />
-        Overview
-      </a>
-      <a className="nav-link" href="#system-status" onClick={onNavigate}>
-        <Activity size={20} aria-hidden="true" />
-        System status
-      </a>
+      {links.map(({ href, label, icon: Icon }) => (
+        <a
+          className="nav-link"
+          href={href}
+          key={href}
+          aria-current={href === path ? 'page' : undefined}
+          onClick={onNavigate}
+        >
+          <Icon size={20} aria-hidden="true" />
+          {label}
+        </a>
+      ))}
     </nav>
   );
 }
 
-export function AppShell({ children }: { children: ReactNode }) {
+function ScopeBar({ scope }: { scope: Scope }) {
+  return (
+    <div className="scope-bar" aria-label="Current workspace scope">
+      <select
+        aria-label="Workspace"
+        value={scope.workspaceId}
+        onChange={(event) => scope.selectWorkspace(event.target.value)}
+        disabled={!scope.workspaces.data?.length}
+      >
+        {!scope.workspace && <option value="">Workspace</option>}
+        {scope.workspaces.data?.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Project"
+        value={scope.projectId}
+        onChange={(event) => scope.selectProject(event.target.value)}
+        disabled={!scope.projects.data?.length}
+      >
+        {!scope.project && <option value="">No project</option>}
+        {scope.projects.data?.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Environment"
+        value={scope.environment?.id ?? ''}
+        onChange={(event) => scope.selectEnvironment(event.target.value)}
+        disabled={!scope.environments.data?.length}
+      >
+        {!scope.environment && <option value="">No environment</option>}
+        {scope.environments.data?.map((item) => (
+          <option key={item.id} value={item.id}>
+            {item.name} · {item.stage}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export function AppShell({
+  children,
+  scope,
+  signingOut,
+  onSignOut,
+}: {
+  children: ReactNode;
+  scope: Scope;
+  signingOut: boolean;
+  onSignOut: () => void;
+}) {
   const drawer = useRef<HTMLDialogElement>(null);
   const [theme, setTheme] = useState(() =>
     localStorage.getItem('opspilot-theme') === 'light' ? 'light' : 'dark',
@@ -44,6 +124,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [theme]);
 
   const nextTheme = theme === 'dark' ? 'light' : 'dark';
+  const onboarding = scope.admin && scope.projects.data?.length === 0;
 
   return (
     <div className="app-shell">
@@ -70,26 +151,26 @@ export function AppShell({ children }: { children: ReactNode }) {
             OpsPilot <strong>AI</strong>
           </span>
         </a>
-        <div className="scope-bar" aria-label="Current workspace scope">
-          <Layers3 size={16} aria-hidden="true" />
-          <span>Workspace</span>
-          <ChevronRight size={14} aria-hidden="true" />
-          <span className="scope-value">No environment selected</span>
+        <ScopeBar scope={scope} />
+        <div className="session-actions">
+          <Button
+            variant="ghost"
+            aria-label={`Switch to ${nextTheme} theme`}
+            onClick={() => setTheme(nextTheme)}
+          >
+            {theme === 'dark' ? (
+              <Sun size={19} aria-hidden="true" />
+            ) : (
+              <Moon size={19} aria-hidden="true" />
+            )}
+          </Button>
+          <Button variant="ghost" disabled={signingOut} onClick={onSignOut}>
+            Sign out
+          </Button>
         </div>
-        <Button
-          variant="ghost"
-          aria-label={`Switch to ${nextTheme} theme`}
-          onClick={() => setTheme(nextTheme)}
-        >
-          {theme === 'dark' ? (
-            <Sun size={19} aria-hidden="true" />
-          ) : (
-            <Moon size={19} aria-hidden="true" />
-          )}
-        </Button>
       </header>
       <aside className="sidebar">
-        <PrimaryNavigation />
+        <PrimaryNavigation admin={scope.admin} onboarding={onboarding} />
       </aside>
       <dialog
         ref={drawer}
@@ -106,7 +187,11 @@ export function AppShell({ children }: { children: ReactNode }) {
             <X size={20} aria-hidden="true" />
           </Button>
         </div>
-        <PrimaryNavigation onNavigate={() => drawer.current?.close()} />
+        <PrimaryNavigation
+          admin={scope.admin}
+          onboarding={onboarding}
+          onNavigate={() => drawer.current?.close()}
+        />
       </dialog>
       <main className="main-content" id="main" tabIndex={-1}>
         {children}

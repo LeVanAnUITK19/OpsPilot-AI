@@ -20,6 +20,7 @@ check-backend:
 
 check-web:
 	cd apps/web && npm ci
+	cd apps/web && npm run generate:api -- --check
 	cd apps/web && npm run format:check
 	cd apps/web && npm run lint
 	cd apps/web && npm run typecheck

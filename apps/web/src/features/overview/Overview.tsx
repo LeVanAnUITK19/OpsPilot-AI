@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '../../components/ui/Button';
+import type { Environment } from '../../lib/identity-api';
 import { fetchHealth, type ServiceStatus } from './health';
 
 const statusDisplay = {
@@ -46,7 +47,15 @@ function StatusRow({
   );
 }
 
-export function Overview() {
+export function Overview({
+  environment,
+  timezone,
+  onTimezoneChange,
+}: {
+  environment?: Environment;
+  timezone?: string;
+  onTimezoneChange?: (timezone: string) => void;
+} = {}) {
   const health = useQuery({
     queryKey: ['application-health'],
     queryFn: ({ signal }) => fetchHealth(signal),
@@ -109,7 +118,10 @@ export function Overview() {
             <p className="checked-at">
               Last checked{' '}
               <time dateTime={checkedAt.toISOString()}>
-                {checkedAt.toLocaleTimeString()}
+                {checkedAt.toLocaleTimeString(undefined, {
+                  timeZone: timezone,
+                  timeZoneName: 'short',
+                })}
               </time>
             </p>
           )}
@@ -122,10 +134,33 @@ export function Overview() {
             <Layers3 size={24} aria-hidden="true" />
           </span>
           <h2 id="environment-title">Environments</h2>
-          <p>
-            No environment is selected. Project and environment management is
-            planned for M1.
-          </p>
+          {environment ? (
+            <p>
+              {environment.name} · {environment.stage}
+              {environment.stage === 'PRODUCTION' && ' · Read-only operations'}
+            </p>
+          ) : (
+            <p>No environment is selected.</p>
+          )}
+          {onTimezoneChange && (
+            <label className="field timezone-field">
+              Display time zone
+              <select
+                value={timezone}
+                onChange={(event) => onTimezoneChange(event.target.value)}
+              >
+                {Array.from(
+                  new Set([
+                    'UTC',
+                    timezone ?? 'UTC',
+                    ...Intl.supportedValuesOf('timeZone'),
+                  ]),
+                ).map((zone) => (
+                  <option key={zone}>{zone}</option>
+                ))}
+              </select>
+            </label>
+          )}
         </section>
       </div>
     </>

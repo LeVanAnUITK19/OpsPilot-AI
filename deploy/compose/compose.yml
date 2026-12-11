@@ -1,12 +1,13 @@
 name: opspilot
 
 x-backend: &backend
-  image: opspilot-backend:m0
+  image: opspilot-backend:m1
   build: ../../apps/backend
   environment:
     POSTGRES_DB: ${POSTGRES_DB:-opspilot}
     POSTGRES_USER: ${POSTGRES_USER:-opspilot}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:${WEB_PORT:-8080}}
   networks:
     - data
   security_opt:
@@ -78,7 +79,7 @@ services:
       retries: 20
 
   web:
-    image: opspilot-web:m0
+    image: opspilot-web:m1
     build:
       context: ../..
       dockerfile: apps/web/Dockerfile

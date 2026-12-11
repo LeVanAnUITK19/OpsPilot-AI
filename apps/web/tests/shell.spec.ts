@@ -1,11 +1,29 @@
-import { expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { expect, test, type Page } from '@playwright/test';
+
+const adminPassword = process.env.OPSPILOT_TEST_ADMIN_PASSWORD;
+
+async function signIn(
+  page: Page,
+  email = 'm1-admin@example.com',
+  password = adminPassword,
+) {
+  if (!password)
+    throw new Error(
+      'OPSPILOT_TEST_ADMIN_PASSWORD is required for the disposable stack.',
+    );
+  await page.goto('/login');
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+}
 
 test('desktop shows live checks and preserves the selected theme', async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto('/overview');
-  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  await signIn(page);
   await expect(page.getByText('Operational', { exact: true })).toHaveCount(2);
   await page.screenshot({
     path: testInfo.outputPath('overview-dark.png'),
@@ -14,15 +32,17 @@ test('desktop shows live checks and preserves the selected theme', async ({
 
   await page.getByRole('button', { name: 'Switch to light theme' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.getByLabel('Display time zone').selectOption('UTC');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.getByLabel('Display time zone')).toHaveValue('UTC');
 });
 
 test('mobile navigation supports keyboard focus and stays within the viewport', async ({
   page,
 }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 800 });
-  await page.goto('/overview');
+  await signIn(page);
   await page.keyboard.press('Tab');
   await expect(
     page.getByRole('link', { name: 'Skip to content' }),
@@ -53,4 +73,65 @@ test('mobile navigation supports keyboard focus and stays within the viewport', 
     path: testInfo.outputPath('overview-mobile.png'),
     fullPage: true,
   });
+});
+
+test('an admin can create scope and grant a viewer access to just that environment', async ({
+  page,
+}) => {
+  const fixture = randomUUID().slice(0, 8);
+  const projectName = `Browser Project ${fixture}`;
+  const environmentName = `Browser Sandbox ${fixture}`;
+  const email = `browser-${fixture}@example.com`;
+  const password = randomUUID();
+
+  await signIn(page);
+  await page.getByRole('link', { name: 'Projects', exact: true }).click();
+  await page.getByLabel('Project name', { exact: true }).fill(projectName);
+  await page
+    .getByRole('button', { name: 'Create project', exact: true })
+    .click();
+  await expect(
+    page.getByRole('button', { name: projectName, exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await page
+    .getByLabel('Environment name', { exact: true })
+    .fill(environmentName);
+  await page
+    .getByRole('button', { name: 'Create environment', exact: true })
+    .click();
+  await expect(
+    page.getByRole('button', { name: `${environmentName} SANDBOX` }),
+  ).toHaveAttribute('aria-pressed', 'true');
+
+  await page.getByRole('link', { name: 'Members & access' }).click();
+  await page.getByLabel('New member email').fill(email);
+  await page.getByLabel('Temporary password').fill(password);
+  await page
+    .getByRole('button', { name: 'Create member', exact: true })
+    .click();
+  await expect(
+    page
+      .getByRole('combobox', { name: 'Member', exact: true })
+      .locator('option:checked'),
+  ).toHaveText(email);
+  await page.getByRole('button', { name: 'Grant access' }).click();
+  await expect(page.getByText('Explicit access granted.')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+
+  await signIn(page, email, password);
+  const environment = page.getByRole('combobox', {
+    name: 'Environment',
+    exact: true,
+  });
+  await expect(environment.locator('option')).toHaveText([
+    `${environmentName} · SANDBOX`,
+  ]);
+  await expect(
+    page.getByRole('link', { name: 'Members & access' }),
+  ).toHaveCount(0);
+  await page.goto('/settings/team');
+  await expect(
+    page.getByText('Administrator access is required.'),
+  ).toBeVisible();
 });

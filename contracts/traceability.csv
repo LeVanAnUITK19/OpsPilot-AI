@@ -1,9 +1,9 @@
 requirement_id,priority,milestone,feature,test_id,acceptance,status
-FR-01,P0,M1,Authentication,TC-01,Đăng nhập tạo opaque session; Argon2id; logout thu hồi session; mutation thiếu CSRF bị từ chối.,NOT_RUN
-FR-02,P0,M1,Authorization,TC-02,"RBAC theo workspace và environment grants; resource ngoài scope trả 404, thiếu quyền trong scope trả 403; test chéo hai environment.",NOT_RUN
-FR-33,P0,M1,Workspace/project management,TC-33,"Bootstrap một workspace; Admin tạo project, tên unique trong workspace; không tự đăng ký SaaS; list chỉ scope cho phép.",NOT_RUN
-FR-34,P0,M1,Environment management,TC-34,"Admin tạo dev/staging/sandbox/production; P0 production chỉ read-only; hai environment độc lập, timezone UI configurable.",NOT_RUN
-FR-35,P0,M1,Membership and grants,TC-35,"Admin tạo/vô hiệu user, cấp membership/grant; thu hồi quyền hiệu lực ngay, vô hiệu user hủy session.",NOT_RUN
+FR-01,P0,M1,Authentication,TC-01,Đăng nhập tạo opaque session; Argon2id; logout thu hồi session; mutation thiếu CSRF bị từ chối.,PASS
+FR-02,P0,M1,Authorization,TC-02,"RBAC theo workspace và environment grants; resource ngoài scope trả 404, thiếu quyền trong scope trả 403; test chéo hai environment.",PASS
+FR-33,P0,M1,Workspace/project management,TC-33,"Bootstrap một workspace; Admin tạo project, tên unique trong workspace; không tự đăng ký SaaS; list chỉ scope cho phép.",PASS
+FR-34,P0,M1,Environment management,TC-34,"Admin tạo dev/staging/sandbox/production; P0 production chỉ read-only; hai environment độc lập, timezone UI configurable.",PASS
+FR-35,P0,M1,Membership and grants,TC-35,"Admin tạo/vô hiệu user, cấp membership/grant; thu hồi quyền hiệu lực ngay, vô hiệu user hủy session.",PASS
 FR-03,P0,M2,Integration configuration,TC-03,Admin tạo/sửa connector endpoint và secret reference; validation network/credential/scope; không trả secret.,NOT_RUN
 FR-04,P0,M2,Discovery,TC-04,"Liệt kê resource K8s được phép; lưu UID, kind, namespace, freshness; missing/stale không gán Healthy.",NOT_RUN
 FR-31,P0,M2,Multi-environment support,TC-31,Connector và cache key gắn env; mỗi env có nhiều integration; không truy vấn nhầm scope.,NOT_RUN

@@ -4,7 +4,7 @@
 
 An independent AIOps platform for connecting existing infrastructure and observability systems, investigating incidents with evidence, evaluating performance, and enabling controlled remediation.
 
-**Status:** Design baseline v2.0 with the M0 foundation implemented. See [PLANS.md](PLANS.md) for verification status. Product UI, API identifiers, commit messages and source code are in English. Engineering explanations are in Vietnamese.
+**Status:** Design baseline v2.0 with M0 foundation and M1 identity and tenancy. See [PLANS.md](PLANS.md) for verification status. Product UI, API identifiers, commit messages and source code are in English. Engineering explanations are in Vietnamese.
 
 ## Product capabilities (planned)
 
@@ -29,7 +29,7 @@ React + TypeScript + Vite + Tailwind + shadcn/ui + Lucide + Recharts + TanStack 
 
 Lightweight trunk-based development: protected `main`, short-lived branches `feature/<module>-<description>`, `fix/`, `docs/`, `infra/`, `ci/`, `test/`, `security/`, `refactor/`, `chore/`, `perf/`. Example `feature/integrations-connector-registry`. Conventional commits: `feat(agent): add evidence validation`. PR requires scope, tests actually executed, screenshots when UI changed, migrations, security considerations, rollback instructions. No force push, no direct main push, no automatic merge/deploy without user approval.
 
-## Run M0 locally
+## Run locally
 
 From the repository root, copy `.env.example` to `.env` and set `POSTGRES_PASSWORD` to a disposable local password. With Docker running and the Compose plugin installed, run:
 
@@ -38,9 +38,22 @@ docker compose --env-file .env -f deploy/compose/compose.yml up --build --wait
 python tests/smoke/health.py
 ```
 
-Open [the local OpsPilot console](http://127.0.0.1:8080/overview). Nginx serves the React app and proxies `/api/` on the same origin. The migration service applies Alembic revisions before the API starts. `/api/v1/health/live` checks the process. `/api/v1/health/ready` checks PostgreSQL and Redis, returning a contract-shaped HTTP 503 during dependency failure. If you change `WEB_PORT`, pass the corresponding `--base-url` to the smoke script.
+Nginx serves the React app and proxies `/api/` on the same origin. The migration service applies Alembic revisions before the API starts. `/api/v1/health/live` checks the process. `/api/v1/health/ready` checks PostgreSQL and Redis, returning a contract-shaped HTTP 503 during dependency failure. If you change `WEB_PORT`, pass the corresponding `--base-url` to the smoke script.
 
-Stop the stack with `docker compose --env-file .env -f deploy/compose/compose.yml down --remove-orphans`. The named PostgreSQL volume persists across normal teardowns. Use `down --volumes` only when you intend to erase that local project's data. If a startup fails, inspect `docker compose ... logs migrate api` with the same file and environment options. Revision `0001_foundation` records Alembic's baseline. Its downgrade is tested on a disposable database and is unnecessary when rolling back the M0 application image.
+### First sign-in
+
+Create one workspace and its first administrator from a trusted terminal. The command prompts for a password of 12–256 characters.
+
+```sh
+docker compose --env-file .env -f deploy/compose/compose.yml run --rm migrate \
+  python -m opspilot.modules.identity.bootstrap --workspace 'My Workspace' --email admin@example.com
+```
+
+Sign in at [the local OpsPilot console](http://127.0.0.1:8080/login). Use **Projects** to create the first project and environment, then **Members & access** to create accounts and grant access to the selected environment. The bootstrap command exits if a workspace already exists. For CI-only input, it also accepts `--password-stdin`.
+
+Sessions expire after 12 hours. The browser stores the session in an HttpOnly cookie and keeps CSRF tokens in memory. Mutations require the configured `PUBLIC_ORIGIN`, which defaults in Compose to `http://127.0.0.1:$WEB_PORT`. Open that exact origin, or configure a different loopback origin before starting Compose. HTTPS origins use Secure cookies. HTTP is limited to loopback.
+
+Stop the stack with `docker compose --env-file .env -f deploy/compose/compose.yml down --remove-orphans`. The named PostgreSQL volume persists across normal teardowns. Use `down --volumes` only when you intend to erase that local project's data. If a startup fails, inspect `docker compose ... logs migrate api` with the same file and environment options. Revision `0002_identity` adds the seven M1 tables. Downgrading below it removes those tables and their data. Use that downgrade only on disposable data or under an approved recovery plan.
 
 ### Development checks
 
@@ -57,6 +70,7 @@ uv run --locked openapi-spec-validator ../../contracts/openapi.yaml
 
 # apps/web
 npm ci
+npm run generate:api -- --check
 npm run format:check
 npm run lint
 npm run typecheck
@@ -66,7 +80,7 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
-Playwright expects the Compose stack listening on port 8080 by default. Set `OPSPILOT_BASE_URL` for a different local port. To run Vite with hot reload while using the Compose API, point `VITE_PROXY_TARGET` at the running Compose web origin and run `npm run dev` from `apps/web`.
+Playwright expects an isolated Compose stack with the synthetic `m1-admin@example.com` administrator and `OPSPILOT_TEST_ADMIN_PASSWORD`. Set `OPSPILOT_BASE_URL` for a different test port. GitHub Actions provisions the test credentials and runs `tests/smoke/identity.py`, including the foreign-scope fixture, before Playwright. To run Vite with hot reload against local Compose, set `VITE_PROXY_TARGET` to the Compose web origin and configure `PUBLIC_ORIGIN` to match the Vite browser origin.
 
 ### CI before merge
 

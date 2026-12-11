@@ -1,4 +1,5 @@
 dist
 package-lock.json
+src/lib/identity.generated.ts
 test-results
 playwright-report

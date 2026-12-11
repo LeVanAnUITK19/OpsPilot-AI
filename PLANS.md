@@ -5,7 +5,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | Milestone | Scope | State | Evidence |
 |---|---|---|---|
 | M0 | Foundation, Compose, CI, contracts | VERIFIED | Local checks and Compose smoke passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48752081273) passed all four jobs. |
-| M1 | Identity, project, environment, RBAC | NOT_STARTED | — |
+| M1 | Identity, project, environment, RBAC | IN_PROGRESS | Local static checks and PostgreSQL/Redis isolation cases passed. Hosted CI pending. |
 | M2 | Integrations, discovery, mappings | NOT_STARTED | — |
 | M3 | Incidents, alerts, dashboard | NOT_STARTED | — |
 | M4 | Agent, evidence, ChatOps | NOT_STARTED | — |
@@ -48,3 +48,22 @@ M0 follows the foundation gates in `docs/12_IMPLEMENTATION.md` and the health po
 The web port binds to localhost. PostgreSQL and Redis stay on the private data network. The app containers use unprivileged users and the web and API filesystems are read-only. The health API omits dependency details and returns a request ID. The workflow uses read-only GitHub permissions, pinned actions and images, and dedicated disposable local credentials. M0 shares the local database role between API and Alembic. Redis uses the isolated local network without application-level authentication. GitHub Actions is configured for PRs to `main`. The `main` ruleset does not currently require the four jobs. No cloud resources are provisioned.
 
 Next milestone is M1, covering identity, sessions, workspace/project/environment CRUD and scoped RBAC.
+
+## M1 Identity and tenancy
+
+**Branch** `feature/auth-session`, stacked on verified M0 at `1942aee` because M0 has not been merged to `main`.
+
+- FR-01 / TC-01 covers Argon2id, login throttling, opaque cookie sessions, CSRF and session revocation in `apps/backend/src/opspilot/modules/identity` and the web sign-in flow. The server issues independent session-bound CSRF tokens so a refresh in one browser tab leaves other tabs on the same session usable.
+- FR-02 / TC-02, FR-33 / TC-33, FR-34 / TC-34 and FR-35 / TC-35 cover scoped queries, first-workspace bootstrap, contracted project/environment list and creation, account administration and grants. Migration `0002_identity` follows the seven tables in `contracts/schema.sql`. The OpenAPI contract defines the supported routes.
+- `tests/smoke/identity.py` exercises two sandbox environments with two operators and two approvers, plus denial of access to a fixture in a different workspace. GitHub Actions runs it against the real Compose stack and runs Playwright for desktop, mobile and the administrator-to-viewer flow.
+
+### Verification on 2026-12-11
+
+- `uv run --locked ruff format --check . ../../tests/smoke`, `uv run --locked ruff check . ../../tests/smoke`, `uv run --locked mypy src migrations tests`, `uv run --locked pytest -p no:cacheprovider` (9 tests), and `uv run --locked openapi-spec-validator ../../contracts/openapi.yaml` passed locally.
+- `npm run generate:api -- --check`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` (3 tests), `npm run build`, and `npm audit --audit-level=high` passed locally. The OpenAPI generator requires TypeScript 5.x, so the web toolchain uses 5.9.3. `actionlint -color=false` and `docker compose -f deploy/compose/compose.yml config --quiet` also passed.
+- Local Docker Compose reached Alembic `0002_identity`. `docker compose run --rm migrate alembic downgrade 0001_foundation`, the repeat upgrade and `docker compose run --rm migrate alembic check` passed on PostgreSQL. Both health endpoints returned 200. The first workspace bootstrap succeeded and a repeat bootstrap was refused.
+- `python3 tests/smoke/identity.py` passed TC-01, TC-02 and TC-33 through TC-35 on local Compose after loading `tests/fixtures/m1_foreign_scope.sql`. The API returned 404 for an actual foreign workspace/project/environment, limited four member accounts to their own sandboxes, returned 403 for unauthorized in-scope writes, and enforced grant/session revocation on the next request. Teardown removed the disposable test project's containers, networks and PostgreSQL volume.
+
+### Security and scope
+
+Session tokens and the CSRF seed are stored as hashes. The session cookie is HttpOnly and SameSite=Lax, with Secure on HTTPS. Redis counts sign-in attempts; PostgreSQL remains authoritative for session revocation, membership and grants. The API rechecks workspace scope and role on each protected request. M1 exposes the v2.0 project/environment list and create routes and handles production as a read-only operational stage. Account and tenancy tables would be removed by a downgrade below `0002_identity`.

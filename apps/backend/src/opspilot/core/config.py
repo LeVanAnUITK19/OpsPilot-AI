@@ -1,3 +1,5 @@
+from urllib.parse import urlsplit
+
 from pydantic import SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL
@@ -13,6 +15,24 @@ class Settings(BaseSettings):
     postgres_password: SecretStr
     redis_host: str = "redis"
     redis_port: int = 6379
+    public_origin: str = "https://localhost"
+
+    @field_validator("public_origin")
+    @classmethod
+    def validate_origin(cls, value: str) -> str:
+        origin = urlsplit(value)
+        if (
+            not origin.hostname
+            or origin.username is not None
+            or origin.path
+            or value != f"{origin.scheme}://{origin.netloc}"
+        ):
+            raise ValueError("PUBLIC_ORIGIN must be an origin without a path or credentials")
+        if origin.scheme == "https" or (
+            origin.scheme == "http" and origin.hostname in {"localhost", "127.0.0.1", "::1"}
+        ):
+            return value
+        raise ValueError("PUBLIC_ORIGIN requires HTTPS outside loopback")
 
     @field_validator("postgres_password")
     @classmethod

@@ -3,13 +3,18 @@ from contextlib import asynccontextmanager
 from uuid import uuid4
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
+from sqlalchemy.exc import SQLAlchemyError
 
 from opspilot.api.router import router
 from opspilot.core.config import Settings
 from opspilot.core.db import create_database_engine
+from opspilot.core.errors import ApiError, error_response
+from opspilot.modules.identity import admin, auth, tenancy
 
 
 @asynccontextmanager
@@ -25,6 +30,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     )
     app.state.database = database
     app.state.broker = broker
+    app.state.settings = settings
     try:
         yield
     finally:
@@ -38,6 +44,25 @@ app = FastAPI(
     title="OpsPilot AI", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None
 )
 app.include_router(router)
+for module_router in (auth.router, tenancy.router, admin.router):
+    app.include_router(module_router, prefix="/api/v1")
+
+
+@app.exception_handler(ApiError)
+async def handle_api_error(request: Request, error: ApiError) -> JSONResponse:
+    return error_response(request, error)
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_validation(request: Request, _: RequestValidationError) -> JSONResponse:
+    return error_response(request, ApiError(422, "VALIDATION_ERROR", "Check the submitted values."))
+
+
+@app.exception_handler(SQLAlchemyError)
+async def handle_database_error(request: Request, _: SQLAlchemyError) -> JSONResponse:
+    return error_response(
+        request, ApiError(503, "DEPENDENCY_UNAVAILABLE", "A required service is unavailable.")
+    )
 
 
 @app.middleware("http")

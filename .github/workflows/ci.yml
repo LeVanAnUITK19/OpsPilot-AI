@@ -65,6 +65,7 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci --no-audit --no-fund
+      - run: npm run generate:api -- --check
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
@@ -94,6 +95,9 @@ jobs:
           password=$(openssl rand -hex 24)
           echo "::add-mask::$password"
           echo "POSTGRES_PASSWORD=$password" >> "$GITHUB_ENV"
+          admin_password=$(openssl rand -hex 24)
+          echo "::add-mask::$admin_password"
+          echo "OPSPILOT_TEST_ADMIN_PASSWORD=$admin_password" >> "$GITHUB_ENV"
       - run: docker compose config --quiet
       - run: docker compose build --pull api web postgres
       - name: Verify migration upgrade and downgrade on fresh PostgreSQL
@@ -101,6 +105,8 @@ jobs:
           docker compose up -d --wait postgres redis
           docker compose run --rm migrate
           docker compose run --rm migrate alembic current --check-heads
+          docker compose run --rm migrate alembic downgrade 0001_foundation
+          docker compose run --rm migrate
           docker compose run --rm migrate alembic downgrade base
       - name: Start stack and verify both health endpoints
         run: |
@@ -116,6 +122,13 @@ jobs:
             docker compose up -d --no-build --wait --wait-timeout 90
             python3 tests/smoke/health.py
           done
+      - name: Verify session lifecycle and environment isolation
+        run: |
+          printf '%s\n' "$OPSPILOT_TEST_ADMIN_PASSWORD" | docker compose run --rm -T migrate \
+            python -m opspilot.modules.identity.bootstrap --workspace 'OpsPilot Test' \
+            --email m1-admin@example.com --password-stdin
+          docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < tests/fixtures/m1_foreign_scope.sql
+          python3 tests/smoke/identity.py
       - name: Run browser tests against the Compose stack
         working-directory: apps/web
         run: |
