@@ -95,7 +95,7 @@ jobs:
           echo "::add-mask::$password"
           echo "POSTGRES_PASSWORD=$password" >> "$GITHUB_ENV"
       - run: docker compose config --quiet
-      - run: docker compose build --pull api web
+      - run: docker compose build --pull api web postgres
       - name: Verify migration upgrade and downgrade on fresh PostgreSQL
         run: |
           docker compose up -d --wait postgres redis
@@ -157,8 +157,8 @@ jobs:
         env:
           POSTGRES_PASSWORD: scan-only-not-used-to-start-compose
         run: |
-          docker compose build --pull api web
-          docker compose pull postgres redis
+          docker compose build --pull api web postgres
+          docker compose pull redis
           mkdir -p "$RUNNER_TEMP/image-scan/cache"
           images=$(docker compose config --images | sort -u)
           scan_status=0
