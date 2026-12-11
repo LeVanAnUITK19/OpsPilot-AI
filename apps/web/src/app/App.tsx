@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Failure } from '../components/ui/RequestFeedback';
 import { Chat } from '../features/agents/Chat';
+import { CacheAnalytics } from '../features/analytics/Cache';
 import {
   EvidenceDetail,
   Investigation,
@@ -67,6 +68,22 @@ function SignedIn({ session }: { session: Session }) {
   const remediationId = remediationPage?.[2];
   let content;
   switch (path) {
+    case '/cache': {
+      content = scope.environment ? (
+        <CacheAnalytics
+          key={scope.environment.id}
+          environment={scope.environment}
+          userId={session.user.id}
+          timezone={timezone}
+          canOperate={Boolean(role && role !== 'VIEWER')}
+        />
+      ) : (
+        <div className="panel">
+          <p>Select an environment in the top bar.</p>
+        </div>
+      );
+      break;
+    }
     case '/approvals':
     case '/settings/remediation':
     case remediationPage ? path : undefined: {

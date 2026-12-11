@@ -232,9 +232,15 @@ async def active(db: AsyncSession, task: Task, *, lock: bool = False) -> Job:
     return job
 
 
-async def plan(engine: AsyncEngine, task: Task) -> tuple[list[Call], list[str]]:
+async def plan(
+    engine: AsyncEngine, task: Task, cache_enabled: bool = False
+) -> tuple[list[Call], list[str]]:
     async with AsyncSession(engine) as db, db.begin():
         await active(db, task)
+        prompt = task.question.lower()
+        if cache_enabled and re.search(r"\b(?:redis|cache|cdn|cloudflare)\b", prompt):
+            layer = "CDN" if re.search(r"\b(?:cdn|cloudflare)\b", prompt) else "REDIS"
+            return [Call("query_cache_metrics", None, task.window, layer)], []
         if task.resource is None:
             return [], ["Select a discovered resource with verified telemetry mappings"]
         try:
@@ -248,7 +254,6 @@ async def plan(engine: AsyncEngine, task: Task) -> tuple[list[Call], list[str]]:
         if resource.kind == "Pod":
             previous = bool(re.search(r"\b(?:previous|prior)\b", task.question, re.IGNORECASE))
             calls.append(Call("get_pod_logs", resource.id, task.window, previous=previous))
-        prompt = task.question.lower()
         missing = []
         for kind in ("PROMETHEUS", "LOKI"):
             try:
@@ -408,7 +413,7 @@ async def collect(engine: AsyncEngine, policy: Policy, task: Task, state: GraphS
 
 async def investigate(engine: AsyncEngine, policy: Policy, task: Task) -> GraphState:
     async def prepare(state: GraphState) -> dict[str, object]:
-        calls, missing = await plan(engine, task)
+        calls, missing = await plan(engine, task, policy.cache_enabled)
         await checkpoint(engine, task, "PLAN_READY", state["attempts"])
         return {"calls": calls, "missing": missing}
 
@@ -494,6 +499,8 @@ def chat_reply(state: GraphState, rca: RCA) -> str:
     parts = [rca.summary, *(item.statement for item in rca.hypotheses), rca.impact]
     if rca.missing_evidence:
         parts.append("Missing evidence: " + "; ".join(rca.missing_evidence))
+    if any("cache_layer" in item.reading.content for item in state["observations"]):
+        parts.extend(rca.recommendations)
     parts.extend(f"Evidence {id}" for id in references)
     return "\n".join(parts)
 
@@ -566,7 +573,11 @@ async def work(engine: AsyncEngine, policy: Policy, task: Task) -> None:
 async def run() -> None:
     settings = Settings()  # type: ignore[call-arg]  # BaseSettings reads the database password.
     engine = create_database_engine(settings)
-    policy = Policy(settings.connector_policy_file, settings.connector_secrets_dir)
+    policy = Policy(
+        settings.connector_policy_file,
+        settings.connector_secrets_dir,
+        settings.cache_analytics_enabled,
+    )
     broker = Redis(
         host=settings.redis_host,
         port=settings.redis_port,

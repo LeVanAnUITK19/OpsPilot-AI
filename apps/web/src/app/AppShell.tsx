@@ -1,5 +1,6 @@
 import {
   Activity,
+  Database,
   Folders,
   ClipboardList,
   Siren,
@@ -39,6 +40,7 @@ function PrimaryNavigation({
     { href: '/incidents', label: 'Incidents', icon: Siren },
     { href: '/chat', label: 'ChatOps', icon: MessageSquare },
     { href: '/approvals', label: 'Approvals', icon: ShieldCheck },
+    { href: '/cache', label: 'Cache analytics', icon: Database },
     ...(onboarding
       ? [{ href: '/onboarding', label: 'Set up workspace', icon: Folders }]
       : []),

@@ -27,6 +27,7 @@ const routes = [
   '/service-mappings',
   '/jobs/{id}',
   '/dashboard',
+  '/analytics/cache',
   '/incidents',
   '/incidents/{id}',
   '/incidents/{id}/timeline',

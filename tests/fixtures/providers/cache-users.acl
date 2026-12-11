@@ -1,0 +1,2 @@
+user default on nopass ~* &* +@all
+user telemetry on nopass resetkeys -@all +info

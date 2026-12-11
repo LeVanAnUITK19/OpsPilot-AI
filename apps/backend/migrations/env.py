@@ -7,6 +7,7 @@ from sqlalchemy.pool import NullPool
 
 from opspilot.core.config import Settings
 from opspilot.modules.agents.models import Base
+from opspilot.modules.analytics.models import Snapshot as Snapshot
 from opspilot.modules.incidents.models import Incident as Incident
 from opspilot.modules.integrations.models import Integration as Integration
 from opspilot.modules.remediation.models import Proposal as Proposal

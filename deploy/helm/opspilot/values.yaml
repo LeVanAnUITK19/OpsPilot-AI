@@ -21,3 +21,4 @@ executor:
   reference: local-vault://executor
   extraEgress: []
 verificationIntervalSeconds: 15
+cacheAnalyticsEnabled: false

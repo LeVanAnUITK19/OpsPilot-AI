@@ -13,10 +13,10 @@ from uuid import UUID
 
 import aiohttp
 from aiohttp.abc import AbstractResolver, ResolveResult
-from pydantic import Field, IPvAnyNetwork, TypeAdapter, ValidationError
+from pydantic import Field, IPvAnyNetwork, TypeAdapter, ValidationError, model_validator
 
 from opspilot.modules.identity.schemas import Input
-from opspilot.modules.integrations.schemas import Config, Kind, Namespace
+from opspilot.modules.integrations.schemas import Config, Kind, Label, LabelValue, Namespace
 
 MAX_BYTES = 2 * 1024 * 1024
 PRIVATE = tuple(
@@ -24,6 +24,7 @@ PRIVATE = tuple(
 )
 REFERENCE = re.compile(r"local-vault://([A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*)")
 DNS = re.compile(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")
+CLOUDFLARE_ORIGIN = "https://api.cloudflare.com"
 
 
 class ConnectorError(Exception):
@@ -43,6 +44,22 @@ class Target(Input):
     ca_file: Path | None = None
     tenant: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
     local_http: bool = False
+    metric_labels: dict[Label, LabelValue] = Field(default_factory=dict, max_length=6)
+    zone_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+
+    @model_validator(mode="after")
+    def cache_scope(self) -> "Target":
+        if self.kind == "REDIS" and (
+            self.metric_labels.get("namespace") not in self.namespaces
+            or not self.metric_labels.get("service")
+            or any(key.startswith("__") for key in self.metric_labels)
+        ):
+            raise ValueError("Redis telemetry requires a fixed namespace and service label scope")
+        if self.kind == "CLOUDFLARE" and (
+            self.zone_id is None or not self.origin.startswith("https://")
+        ):
+            raise ValueError("Cloudflare analytics requires TLS and a fixed zone")
+        return self
 
 
 def parsed_origin(value: str) -> tuple[str, str, int]:
@@ -66,13 +83,18 @@ def parsed_origin(value: str) -> tuple[str, str, int]:
 
 
 class Policy:
-    def __init__(self, path: Path | None, secrets_dir: Path | None) -> None:
+    def __init__(
+        self, path: Path | None, secrets_dir: Path | None, cache_enabled: bool = False
+    ) -> None:
         self.path = path
         self.secrets_dir = secrets_dir
+        self.cache_enabled = cache_enabled
 
     def select(
         self, env: UUID, kind: str, endpoint: str | None, config: Config, ref: str | None
     ) -> Target:
+        if kind in {"REDIS", "CLOUDFLARE"} and not self.cache_enabled:
+            raise ConnectorError("policy", "CACHE_ANALYTICS_DISABLED")
         try:
             targets = (
                 TypeAdapter(list[Target]).validate_json(self.path.read_bytes())
@@ -105,9 +127,11 @@ class Policy:
         if (
             ref not in target.secret_refs
             or (scheme == "http" and (not target.local_http or ref is not None))
-            or (kind == "KUBERNETES" and ref is None)
+            or (kind in {"KUBERNETES", "CLOUDFLARE"} and ref is None)
         ):
             raise ConnectorError("policy", "CREDENTIAL_NOT_AUTHORIZED")
+        if kind == "REDIS" and target.metric_labels["namespace"] not in config.namespace_allowlist:
+            raise ConnectorError("policy", "NAMESPACE_NOT_AUTHORIZED")
         return target
 
     def headers(self, target: Target, ref: str | None) -> dict[str, str]:
@@ -170,8 +194,13 @@ async def pin_target(target: Target) -> Pin:
         raise ConnectorError("reachability", "DNS_UNAVAILABLE") from None
 
     addresses = {ip_address(answer[4][0]) for answer in answers}
+    public_cloudflare = target.kind == "CLOUDFLARE" and target.origin == CLOUDFLARE_ORIGIN
     if not addresses or any(
-        not any(address in network for network in PRIVATE)
+        (
+            not address.is_global or address.is_multicast
+            if public_cloudflare
+            else not any(address in network for network in PRIVATE)
+        )
         or not any(address in network for network in target.networks)
         for address in addresses
     ):
@@ -186,6 +215,20 @@ class Reader:
 
     async def read(self, path: str, params: Mapping[str, str]) -> dict[str, Any]:
         body, _ = await self._read_bytes(path, params, MAX_BYTES, truncate=False)
+        return self._json(body)
+
+    async def cloudflare_query(self, query: str, variables: dict[str, object]) -> dict[str, Any]:
+        body, _ = await self._read_bytes(
+            "/client/v4/graphql",
+            {},
+            MAX_BYTES,
+            truncate=False,
+            graphql={"query": query, "variables": variables},
+        )
+        return self._json(body)
+
+    @staticmethod
+    def _json(body: bytearray) -> dict[str, Any]:
         try:
             result: object = json.loads(body)
         except (ValueError, UnicodeError, RecursionError):
@@ -199,16 +242,27 @@ class Reader:
         return body.decode("utf-8", errors="replace"), truncated
 
     async def _read_bytes(
-        self, path: str, params: Mapping[str, str], limit: int, *, truncate: bool
+        self,
+        path: str,
+        params: Mapping[str, str],
+        limit: int,
+        *,
+        truncate: bool,
+        graphql: dict[str, object] | None = None,
     ) -> tuple[bytearray, bool]:
         try:
-            async with self.session.get(
-                self.origin + path, params=params, allow_redirects=False
-            ) as response:
+            request = (
+                self.session.post(self.origin + path, json=graphql, allow_redirects=False)
+                if graphql is not None
+                else self.session.get(self.origin + path, params=params, allow_redirects=False)
+            )
+            async with request as response:
                 if response.status in (401, 403):
                     raise ConnectorError("auth", "PROVIDER_DENIED")
                 if 300 <= response.status < 400:
                     raise ConnectorError("policy", "REDIRECT_REJECTED")
+                if response.status == 429 and graphql is not None:
+                    raise ConnectorError("capability", "PROVIDER_RATE_LIMITED")
                 if response.status != 200:
                     raise ConnectorError("capability", "PROVIDER_UNAVAILABLE")
                 body = bytearray()

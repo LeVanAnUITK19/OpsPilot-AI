@@ -33,11 +33,11 @@ FR-20,P0,M5,Executor,TC-20,Claim atomic một lần; recheck grant/policy/hash/e
 FR-21,P0,M5,Restricted restart,TC-21,"Chỉ restart Deployment sandbox allowlisted, non-GitOps; cooldown 10m; one in-flight/target; patch đúng annotation, không shell.",PASS
 FR-22,P0,M5,Recovery verification,TC-22,"Readiness + symptom metrics theo profile, 3 cửa sổ đủ dữ liệu; PASSED/FAILED/INCONCLUSIVE; không tự đóng incident.",PASS
 FR-24,P0,M5,Incident report,TC-24,"Markdown/JSON: timeline, evidence, RCA, decision, execution, verification; không raw secret; nguồn và timestamps.",PASS
-FR-CACHE-01,P1,M6,Cache metrics,TC-CACHE-01,"Hits/misses per layer, source/time, delta counters; reset-safe; not available != zero.",NOT_RUN
-FR-CACHE-02,P1,M6,Hit ratio,TC-CACHE-02,hits/(hits+misses) trong cùng scope/window; denom zero → null; CDN status khác báo riêng.,NOT_RUN
-FR-CACHE-03,P1,M6,CDN analytics,TC-CACHE-03,"Cloudflare connector read-only theo zone được cấp; cache status, origin request/bytes nếu API/gói hỗ trợ.",NOT_RUN
-FR-CACHE-04,P1,M6,Evictions and latency,TC-CACHE-04,"Redis exporter/approved provider metrics: evictions, expirations, memory, latency nếu có; không đọc key values.",NOT_RUN
-FR-CACHE-05,P1,M6,AI cache recommendation,TC-CACHE-05,"Correlate hit ratio, origin latency, DB query metrics; hypothesis evidence, no automatic TTL changes.",NOT_RUN
+FR-CACHE-01,P1,M6,Cache metrics,TC-CACHE-01,"Hits/misses per layer, source/time, delta counters; reset-safe; not available != zero.",PASS
+FR-CACHE-02,P1,M6,Hit ratio,TC-CACHE-02,hits/(hits+misses) trong cùng scope/window; denom zero → null; CDN status khác báo riêng.,PASS
+FR-CACHE-03,P1,M6,CDN analytics,TC-CACHE-03,"Cloudflare connector read-only theo zone được cấp; cache status, origin request/bytes nếu API/gói hỗ trợ.",PARTIAL
+FR-CACHE-04,P1,M6,Evictions and latency,TC-CACHE-04,"Redis exporter/approved provider metrics: evictions, expirations, memory, latency nếu có; không đọc key values.",PASS
+FR-CACHE-05,P1,M6,AI cache recommendation,TC-CACHE-05,"Correlate hit ratio, origin latency, DB query metrics; hypothesis evidence, no automatic TTL changes.",PASS
 FR-PERF-01,P1,M7,Test profile,TC-PERF-01,"Operator chọn registered target, fixed scenario template, bounded VU/duration, thresholds; không arbitrary script/URL.",NOT_RUN
 FR-PERF-02,P1,M7,Target authorization,TC-PERF-02,"Admin đăng ký sandbox target do mình kiểm soát, verify ownership and network allowlist; expires/revocable; no public/production target in baseline.",NOT_RUN
 FR-PERF-03,P1,M7,Controlled execution,TC-PERF-03,"Approver độc lập duyệt immutable test config; isolated runner revalidates target/policy, budget and single run per env; no AI initiation.",NOT_RUN

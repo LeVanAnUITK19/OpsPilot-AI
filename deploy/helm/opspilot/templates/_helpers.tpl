@@ -6,6 +6,8 @@
       key: password
 - name: PUBLIC_ORIGIN
   value: {{ quote .Values.publicOrigin }}
+- name: CACHE_ANALYTICS_ENABLED
+  value: {{ quote .Values.cacheAnalyticsEnabled }}
 {{- end -}}
 
 {{- define "opspilot.runtimeSecurity" -}}

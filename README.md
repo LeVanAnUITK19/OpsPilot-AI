@@ -97,6 +97,16 @@ Build and import the Compose runtime images into your dedicated local k3d cluste
 
 The disposable suite `bash tests/smoke/provider-stack.sh` installs and uninstalls the chart, checks database schema and network isolation, and verifies the approval and restart flow against the separately scoped test workload.
 
+### Cache analytics
+
+Set `CACHE_ANALYTICS_ENABLED=true` in Compose or `cacheAnalyticsEnabled=true` in Helm to enable the API and ChatOps cache reads. Register one active Redis telemetry connector and, optionally, one Cloudflare connector per environment. Configure each endpoint and read-only credential in the server-side connector policy before opening **Integrations**.
+
+For Redis, register the private Prometheus origin as **REDIS**. Use a Redis exporter with an ACL that permits aggregate telemetry and denies access to keys. Scope the integration using `metric_labels` with a fixed `namespace` and `service`. Publish the standard exporter counters and memory gauge through this scope. Optional recording rules are `opspilot_redis_latency_p95_seconds`, `opspilot_origin_latency_p95_seconds`, and `opspilot_db_queries_total`, with an `instance` label on each series. The last two support an evidence-linked comparison in ChatOps. The analytics page shows source, timestamps and missing coverage. Its Redis ratio trend uses four intervals within the selected window.
+
+For Cloudflare, provision a zone-specific **Analytics Read** token and bind its reference and 32-character zone ID to the environment in the server policy. Use `https://api.cloudflare.com` with explicit permitted DNS address ranges, or an approved private TLS analytics relay forwarding the fixed GraphQL queries. The provider settings determine dataset availability, permitted windows and optional origin fields. CDN ratios use only explicit HIT and MISS counts. BYPASS, EXPIRED and other statuses have separate counts. Origin response bytes are unavailable when the provider does not expose that field. [Cloudflare settings documentation](https://developers.cloudflare.com/analytics/graphql-api/features/discovery/settings/)
+
+The cache page supports time windows from two minutes through six hours within the previous 31 days, subject to provider retention. Cache analysis in ChatOps uses its recent 15-minute window. The local assessment reports evidence gaps and offers advisory recommendations. [Connector policy example](examples/cache-connector-policy.json)
+
 ### Development checks
 
 Use Python 3.13 and `uv` for the backend. Use the Node version in `apps/web/.node-version` for the frontend. `make check-backend` and `make check-web` run the local gates. On Windows without Make, run the individual commands from the appropriate app directory.

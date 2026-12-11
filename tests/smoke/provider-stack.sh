@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export COMPOSE_FILE=deploy/compose/compose.yml:tests/fixtures/providers/compose.yml:tests/fixtures/providers/remediation-compose.yml
+export COMPOSE_FILE=deploy/compose/compose.yml:tests/fixtures/providers/compose.yml:tests/fixtures/providers/remediation-compose.yml:tests/fixtures/providers/cache-compose.yml
+export CACHE_ANALYTICS_ENABLED=true
 export COMPOSE_PROJECT_NAME=opspilot-m2-ci
 export WEB_PORT=18082
 export OPSPILOT_TEST_ORIGIN=http://127.0.0.1:18082
@@ -12,11 +13,13 @@ if docker network inspect opspilot-m2-providers >/dev/null 2>&1 ||
   exit 1
 fi
 
-export OPSPILOT_M2_FIXTURES OPSPILOT_EXEC_FIXTURES
+export OPSPILOT_M2_FIXTURES OPSPILOT_EXEC_FIXTURES OPSPILOT_M6_FIXTURES
 OPSPILOT_M2_FIXTURES=$(mktemp -d)
 OPSPILOT_EXEC_FIXTURES=$(mktemp -d)
+OPSPILOT_M6_FIXTURES=$(mktemp -d)
 chmod 0755 "$OPSPILOT_M2_FIXTURES"
 chmod 0755 "$OPSPILOT_EXEC_FIXTURES"
+chmod 0755 "$OPSPILOT_M6_FIXTURES"
 export POSTGRES_PASSWORD OPSPILOT_TEST_ADMIN_PASSWORD
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 OPSPILOT_TEST_ADMIN_PASSWORD=$(openssl rand -hex 24)
@@ -34,15 +37,25 @@ cleanup() {
   docker compose down --volumes --remove-orphans
   rm -f -- "$OPSPILOT_M2_FIXTURES"/{k3d,kubeconfig,kube-ca.crt,kube,kube-next,kube-invalid,policy.json,policy.tmp,test-state.json,restart-state.json,restart-marker}
   rm -f -- "$OPSPILOT_EXEC_FIXTURES"/{policy.json,executor,kube-ca.crt,password}
+  rm -f -- "$OPSPILOT_M2_FIXTURES"/{cache-ca.crt,cache-cdn}
+  rm -f -- "$OPSPILOT_M6_FIXTURES"/{ca.crt,server.key,token}
   rmdir -- "$OPSPILOT_M2_FIXTURES"
   rmdir -- "$OPSPILOT_EXEC_FIXTURES"
+  rmdir -- "$OPSPILOT_M6_FIXTURES"
 }
 trap cleanup EXIT
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=m6-telemetry' \
+  -addext 'subjectAltName=DNS:m6-telemetry' \
+  -keyout "$OPSPILOT_M6_FIXTURES/server.key" -out "$OPSPILOT_M6_FIXTURES/ca.crt" >/dev/null 2>&1
+openssl rand -hex 24 > "$OPSPILOT_M6_FIXTURES/token"
+chmod 0644 "$OPSPILOT_M6_FIXTURES"/{server.key,token}
+cp "$OPSPILOT_M6_FIXTURES/ca.crt" "$OPSPILOT_M2_FIXTURES/cache-ca.crt"
+cp "$OPSPILOT_M6_FIXTURES/token" "$OPSPILOT_M2_FIXTURES/cache-cdn"
 curl -fsSL --retry 3 https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64 -o "$tool"
 echo "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0  $tool" | sha256sum -c
 chmod 0700 "$tool"
 docker compose config --quiet
-docker compose up --build --wait --wait-timeout 120 web connector_worker incident_relay agent_worker verification_worker m2-prometheus m2-loki
+docker compose up --build --wait --wait-timeout 120 web connector_worker incident_relay agent_worker verification_worker m2-prometheus m2-loki m6-redis m6-telemetry
 docker compose run --rm migrate alembic check
 export OPSPILOT_M2_CIDR
 OPSPILOT_M2_CIDR=$(docker network inspect --format '{{(index .IPAM.Config 0).Subnet}}' opspilot-m2-providers)
@@ -114,6 +127,21 @@ UPDATE action_executions SET started_at = now() - interval '11 minutes'
 WHERE proposal_id = :'action_id'::uuid AND status = 'UNKNOWN';
 SQL
 python3 tests/smoke/remediation.py confirm-symptom
+# Generate a few reads in the disposable cache, then wait for its exporter scrape.
+if ! docker compose exec -T m6-redis redis-cli --user telemetry -a fixture GET m6-present 2>&1 | grep -q NOPERM; then
+  echo 'The telemetry user was not restricted from reading keys.'
+  exit 1
+fi
+docker compose exec -T m6-redis redis-cli SET m6-present example >/dev/null
+docker compose exec -T m6-redis redis-cli MGET m6-present m6-present m6-present m6-missing >/dev/null
+sleep 7
+python3 tests/smoke/cache_analytics.py
+snapshots=$(docker compose exec -T postgres sh -c \
+  'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At' <<'SQL'
+SELECT count(DISTINCT integration_id) FROM analytics_snapshots WHERE kind = 'CACHE';
+SQL
+)
+[[ "$snapshots" == '2' ]]
 docker exec "$node" kubectl -n demo-a delete deployment sample
 python3 tests/smoke/connectors.py --after-delete
 docker compose stop connector_worker

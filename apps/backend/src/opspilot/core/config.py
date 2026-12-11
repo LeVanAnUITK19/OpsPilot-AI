@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     executor_secrets_dir: Path | None = None
     executor_secret_ref: str | None = None
     verification_interval_seconds: int = Field(default=15, ge=5, le=60)
+    cache_analytics_enabled: bool = False
 
     @field_validator("public_origin")
     @classmethod

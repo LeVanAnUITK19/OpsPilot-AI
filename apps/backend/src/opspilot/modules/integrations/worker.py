@@ -197,7 +197,11 @@ async def refresh(engine: AsyncEngine, policy: Policy, interval: int) -> bool:
 async def run() -> None:
     settings = Settings()  # type: ignore[call-arg]  # BaseSettings reads environment variables.
     engine = create_database_engine(settings)
-    policy = Policy(settings.connector_policy_file, settings.connector_secrets_dir)
+    policy = Policy(
+        settings.connector_policy_file,
+        settings.connector_secrets_dir,
+        settings.cache_analytics_enabled,
+    )
     try:
         while True:
             try:

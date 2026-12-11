@@ -253,4 +253,21 @@ test('an incident can be investigated and closed, and ChatOps answers within its
     path: testInfo.outputPath('chatops.png'),
     fullPage: true,
   });
+  await page
+    .getByRole('link', { name: 'Cache analytics', exact: true })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: 'Cache analytics' }),
+  ).toBeVisible();
+  await expect(
+    page.getByText('Cache analytics is disabled for this deployment.'),
+  ).toBeVisible();
+  await page.getByLabel('Layer').selectOption('CDN');
+  await expect(
+    page.getByText('Other cache statuses are separate.', { exact: false }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('cache-analytics-disabled.png'),
+    fullPage: true,
+  });
 });

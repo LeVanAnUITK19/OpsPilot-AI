@@ -10,7 +10,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M3 | Incidents, alerts, dashboard | VERIFIED | Local Alertmanager and broker-outage integration passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48794613126) passed all five jobs, including the live provider dashboard and Playwright. |
 | M4 | Agent, evidence, ChatOps | VERIFIED | Isolated queue and scope tests passed locally. [Provider CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48799693481/job/150034096424) verified Kubernetes, Prometheus and Loki evidence, RCA citations and ChatOps isolation. |
 | M5 | Approval, restart, verification, local Helm, R1 gates | VERIFIED | Isolated Helm and approved Kubernetes restart passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48819047017) passed all five jobs. |
-| M6 | Cache/CDN analytics | NOT_STARTED | — |
+| M6 | Cache/CDN analytics | IN_PROGRESS | Isolated Redis, CDN fixture, ChatOps, and Helm passed. Hosted CI pending. |
 | M7 | Performance Lab + scaling | NOT_STARTED | — |
 | M8 | Defensive security, optional AWS/GitHub/runbook | NOT_STARTED | — |
 | M9 | Optional cloud deployment, release, portfolio | NOT_STARTED | — |
@@ -156,3 +156,23 @@ The local deterministic assessment provider operates without an external model A
 ### Release scope
 
 The Compose provider suite verifies remediation against a sandbox fixture in k3d. The Helm smoke deploys the default chart with the executor disabled. A complete browser-driven R1 rehearsal from Alertmanager through report export across the two sandbox environments remains a release acceptance check.
+
+## M6 Redis and CDN analytics
+
+**Branch** `feature/cache-analytics`, stacked on the verified M5 commit `387a269` while M5 is outside `main`.
+
+- FR-CACHE-01 / FR-CACHE-02 / FR-CACHE-04. `connectors/cache_metrics.py` and `modules/analytics/cache.py` read fixed aggregate Redis exporter series through a scoped Prometheus integration. The calculation pairs comparable instance labels and scrapes, handles resets per series, and preserves nulls for unavailable data and zero denominators. Cache Analytics displays the ratio, trend, counts, source and timestamps.
+- FR-CACHE-03. The Cloudflare adapter uses fixed analytics queries, a zone bound by server policy and an Analytics Read token. Dataset capabilities and plan windows are checked before use. BYPASS and other statuses have independent counts. Origin metrics depend on reported origin fields.
+- FR-CACHE-05. The scoped `query_cache_metrics` tool supplies aggregate evidence to the existing local ChatOps assessment. The comparison uses aligned hit-ratio, origin-latency and DB-query intervals. It reports missing evidence and keeps recommendations advisory.
+- Migration `0007_analytics` implements the canonical aggregate snapshot table. Compose and Helm keep the provider reads opt-in. The approved API and schema contracts define the implementation.
+
+### Verification
+
+- Local backend `mypy src migrations tests` passed (72 source files) and `pytest -p no:cacheprovider` passed (25 tests), including reset, zero traffic, stale/missing data, CDN BYPASS, foreign-zone response rejection and cited cache assessment.
+- Local Ruff formatting and lint, OpenAPI validation, generated API client check, Prettier, ESLint, TypeScript, `npm test` (3 tests) and Vite build passed. Vitest's default worker spawn was denied by the Windows sandbox, then passed when rerun with process-launch permission.
+- Local `bash tests/smoke/provider-stack.sh` passed in a disposable WSL Docker and k3d environment. The Redis telemetry ACL denied a key read. The system observed 3 hits and 1 miss from Redis through Prometheus, stored aggregate snapshots, and denied a cross-environment read. The synthetic Cloudflare TLS fixture returned 30 HIT, 10 MISS and 50 BYPASS requests, with the ratio at 75% and origin bytes unavailable. The ChatOps reply linked scoped cache evidence.
+- Helm lint, template with cache enabled, and isolated install, readiness, Alembic head `0007_analytics`, metadata check, network isolation and uninstall passed. The standard chart keeps cache reads opt-in.
+
+### Provider coverage
+
+Redis and Prometheus were verified locally. Cloudflare coverage uses a synthetic TLS fixture and zone-scope tests. Verification against a live Cloudflare zone and that zone's plan entitlements remains pending.

@@ -236,7 +236,14 @@ function Question({
   id: string;
   onSent: () => Promise<void>;
 }) {
-  const [text, setText] = useState('');
+  const [text, setText] = useState(() => {
+    const topic = new URLSearchParams(window.location.search).get('cache');
+    if (topic === 'CDN')
+      return 'What does the recent CDN cache telemetry show?';
+    if (topic === 'REDIS')
+      return 'Compare the recent Redis cache hit ratio, origin latency and DB queries.';
+    return '';
+  });
   const [resource, setResource] = useState('');
   const [attempt, setAttempt] = useState<{ key: string; text: string }>();
   const resources = useQuery({
