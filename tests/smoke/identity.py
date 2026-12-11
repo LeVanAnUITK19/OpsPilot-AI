@@ -26,7 +26,7 @@ class Client:
     def request(
         self,
         path: str,
-        status: int,
+        status: int | tuple[int, ...],
         *,
         method: str = "GET",
         body: dict[str, object] | None = None,
@@ -53,21 +53,22 @@ class Client:
 
         with response:
             actual = response.code
-            if actual != status:
+            allowed = (status,) if isinstance(status, int) else status
+            if actual not in allowed:
                 raise AssertionError(f"{method} {path}: expected {status}, received {actual}")
-            content: dict[str, Any] = {} if status == 204 else json.load(response)
+            content: dict[str, Any] = {} if actual == 204 else json.load(response)
             request_id = response.headers["X-Request-ID"]
             assert request_id
             assert response.headers["Cache-Control"] == "no-store"
-            if status >= 400:
+            if actual >= 400:
                 assert content["error"]["request_id"] == request_id
                 if code:
                     assert content["error"]["code"] == code, (path, content["error"]["code"])
-            if path == "/auth/login" and status == 200:
+            if path == "/auth/login" and actual == 200:
                 cookie = response.headers.get("Set-Cookie", "")
                 assert "HttpOnly" in cookie and "SameSite=lax" in cookie
                 assert ("Secure" in cookie) == ORIGIN.startswith("https:")
-            if status == 429:
+            if actual == 429:
                 assert int(response.headers["Retry-After"]) > 0
         return content
 
@@ -259,24 +260,15 @@ def main() -> None:
     admin.request("/auth/logout", 204, method="POST")
     admin.request("/auth/me", 401, code="AUTH_REQUIRED")
     for _ in range(21):
-        try:
-            anonymous.request(
-                "/auth/login",
-                401,
-                method="POST",
-                body={"email": "m1-rate-limit@example.com", "password": FIXTURE_PASSWORD},
-            )
-        except AssertionError as error:
-            if "received 429" not in str(error):
-                raise
-            anonymous.request(
-                "/auth/login",
-                429,
-                method="POST",
-                body={"email": "m1-rate-limit@example.com", "password": FIXTURE_PASSWORD},
-                code="RATE_LIMITED",
-            )
+        result = anonymous.request(
+            "/auth/login",
+            (401, 429),
+            method="POST",
+            body={"email": "m1-rate-limit@example.com", "password": FIXTURE_PASSWORD},
+        )
+        if result["error"]["code"] == "RATE_LIMITED":
             break
+        assert result["error"]["code"] == "INVALID_CREDENTIALS"
     else:
         raise AssertionError("The account was not rate limited")
     print("TC-01: opaque cookie, fresh CSRF, login rate limit, rotation and logout")
