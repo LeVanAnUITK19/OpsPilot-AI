@@ -12,6 +12,12 @@ import { IncidentDetail, Incidents } from '../features/incidents/Incidents';
 import { Integrations } from '../features/integrations/Integrations';
 import { Resources } from '../features/integrations/Resources';
 import { Overview } from '../features/overview/Overview';
+import {
+  Approvals,
+  IncidentReport,
+  Recovery,
+  SandboxPolicy,
+} from '../features/remediation/Remediation';
 import { Projects } from '../features/tenancy/Projects';
 import { Team } from '../features/tenancy/Team';
 import {
@@ -54,9 +60,56 @@ function SignedIn({ session }: { session: Session }) {
     path,
   );
   const agentId = agentPage?.[2];
-  const role = membership(session.user, scope.workspaceId)?.role;
+  const membershipRecord = membership(session.user, scope.workspaceId);
+  const role = membershipRecord?.role;
+  const remediationPage =
+    /^\/(approvals|verifications|reports)\/([0-9a-f-]{36})$/i.exec(path);
+  const remediationId = remediationPage?.[2];
   let content;
   switch (path) {
+    case '/approvals':
+    case '/settings/remediation':
+    case remediationPage ? path : undefined: {
+      const environment = scope.environment;
+      if (!environment) {
+        content = (
+          <div className="panel">
+            <p>Select an environment in the top bar.</p>
+          </div>
+        );
+        break;
+      }
+      const props = { environment, session, timezone };
+      const key = environment.id + (remediationId ?? '');
+      if (path === '/settings/remediation') {
+        content =
+          scope.admin && environment.stage === 'SANDBOX' ? (
+            <SandboxPolicy key={key} {...props} />
+          ) : (
+            <div className="panel">
+              <p>Sandbox administrator access is required.</p>
+            </div>
+          );
+      } else if (remediationId && remediationPage?.[1] === 'verifications') {
+        content = <Recovery key={key} id={remediationId} {...props} />;
+      } else if (remediationId && remediationPage?.[1] === 'reports') {
+        content = <IncidentReport key={key} id={remediationId} {...props} />;
+      } else {
+        content = (
+          <Approvals
+            key={key}
+            id={remediationId}
+            {...props}
+            admin={scope.admin}
+            approver={
+              role === 'APPROVER' ||
+              (scope.admin && Boolean(membershipRecord?.can_approve))
+            }
+          />
+        );
+      }
+      break;
+    }
     case '/chat':
     case agentPage ? path : undefined: {
       const environment = scope.environment;

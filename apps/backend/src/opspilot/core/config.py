@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     connector_health_seconds: int = Field(default=60, ge=5, le=3600)
     agent_max_calls: int = Field(default=8, ge=1, le=8)
     agent_deadline_seconds: int = Field(default=90, ge=5, le=90)
+    executor_policy_file: Path | None = None
+    executor_secrets_dir: Path | None = None
+    executor_secret_ref: str | None = None
+    verification_interval_seconds: int = Field(default=15, ge=5, le=60)
 
     @field_validator("public_origin")
     @classmethod

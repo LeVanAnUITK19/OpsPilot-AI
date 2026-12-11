@@ -110,6 +110,24 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  executor:
+    <<: *backend
+    pull_policy: never
+    command: ['python', '-m', 'opspilot.modules.remediation.executor']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  verification_worker:
+    <<: *backend
+    pull_policy: never
+    command: ['python', '-m', 'opspilot.modules.remediation.verification']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   web:
     image: opspilot-web:m2
     build:

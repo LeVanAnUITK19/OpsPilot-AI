@@ -9,7 +9,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M2 | Integrations, discovery, mappings | VERIFIED | E2E-02 passed against a disposable K3s, Prometheus and Loki stack. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48788787127) passed all five jobs. |
 | M3 | Incidents, alerts, dashboard | VERIFIED | Local Alertmanager and broker-outage integration passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48794613126) passed all five jobs, including the live provider dashboard and Playwright. |
 | M4 | Agent, evidence, ChatOps | VERIFIED | Isolated queue and scope tests passed locally. [Provider CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48799693481/job/150034096424) verified Kubernetes, Prometheus and Loki evidence, RCA citations and ChatOps isolation. |
-| M5 | Approval, restart, verification, local Helm, R1 gates | NOT_STARTED | — |
+| M5 | Approval, restart, verification, local Helm, R1 gates | IN_PROGRESS | Proposal, approval, scoped executor, verification and local chart implemented. Live cluster and CI checks pending. |
 | M6 | Cache/CDN analytics | NOT_STARTED | — |
 | M7 | Performance Lab + scaling | NOT_STARTED | — |
 | M8 | Defensive security, optional AWS/GitHub/runbook | NOT_STARTED | — |
@@ -132,3 +132,16 @@ The test receivers and data sources run on private disposable networks. Recordin
 ### Scope
 
 The local deterministic assessment provider operates without an external model API or off-host tracing. Investigation is operator-triggered. Policy-driven auto-investigation needs an active policy. Changes to workloads and approvals belong to later milestones.
+
+## M5 Sandbox remediation, recovery verification and Helm
+
+**Branch** `feature/remediation-approval`, stacked on verified M4 at `ac80eca` because M4 is still outside `main`.
+
+- FR-18 / FR-19. Operators submit a versioned proposal with incident-scoped evidence, expected outcome and a verification profile. The API locks the policy and target identity into the hashed payload. The independent decision validates workspace and environment grants, hash, version and expiry.
+- FR-20 / FR-21. A dedicated executor claims durable jobs once and checks policy, actor grants, cooldown and target UID/resourceVersion. It can patch only the restart correlation annotation. Transport ambiguity and an expired execution lease become UNKNOWN. A separate human reconciliation records live observations without rewriting the historical outcome.
+- FR-22 / FR-24. A read-only worker checks the approved rollout and symptom profile over three windows. The UI presents verification, and incident reports export versioned Markdown and JSON with timestamped, redacted evidence and action history. Verified incidents remain available for operator closure.
+- Migration `0006_remediation` adds the six canonical M5 tables and constraints. The local Helm chart defines the web/API, migration Job, PostgreSQL PVC, Redis, separate runtimes and default-deny NetworkPolicies. The executor is opt-in and its credentials mount only in that runtime.
+
+### Verification on 2026-12-11
+
+- Backend Ruff and mypy passed. The local pytest suite exercised wrong UID, GitOps exclusion, deployment readiness and a transport failure after a single fixed patch attempt. Hosted provider and chart results are pending.

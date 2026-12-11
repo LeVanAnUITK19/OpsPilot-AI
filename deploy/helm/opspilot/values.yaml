@@ -1,0 +1,23 @@
+# Values for a dedicated local Kubernetes namespace.
+publicOrigin: http://127.0.0.1:18086
+databaseSecret: opspilot-database
+images:
+  backend: opspilot-backend:m2
+  web: opspilot-web:m2
+  postgres: opspilot-postgres:m0
+  redis: redis:8-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
+pullPolicy: IfNotPresent
+database:
+  storage: 1Gi
+  storageClassName: local-path
+connectors:
+  configMap: ""
+  secret: ""
+  extraEgress: []
+executor:
+  enabled: false
+  policyConfigMap: ""
+  tokenSecret: ""
+  reference: local-vault://executor
+  extraEgress: []
+verificationIntervalSeconds: 15

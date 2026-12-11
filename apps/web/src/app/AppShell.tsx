@@ -10,6 +10,7 @@ import {
   Moon,
   Plug,
   Server,
+  ShieldCheck,
   Sun,
   Users,
   X,
@@ -37,6 +38,7 @@ function PrimaryNavigation({
     { href: '/resources', label: 'Resources', icon: Server },
     { href: '/incidents', label: 'Incidents', icon: Siren },
     { href: '/chat', label: 'ChatOps', icon: MessageSquare },
+    { href: '/approvals', label: 'Approvals', icon: ShieldCheck },
     ...(onboarding
       ? [{ href: '/onboarding', label: 'Set up workspace', icon: Folders }]
       : []),

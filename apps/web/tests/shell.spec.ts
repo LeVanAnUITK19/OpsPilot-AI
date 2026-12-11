@@ -217,6 +217,20 @@ test('an incident can be investigated and closed, and ChatOps answers within its
     path: testInfo.outputPath('incident-timeline.png'),
     fullPage: true,
   });
+  await page.getByRole('link', { name: 'View incident report' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Incident report' }),
+  ).toBeVisible();
+  await expect(page.getByText('# ' + title, { exact: false })).toBeVisible();
+  const report = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download JSON' }).click();
+  expect((await report).suggestedFilename()).toMatch(/^incident-.*\.json$/);
+  await page.getByRole('link', { name: 'Approvals', exact: true }).click();
+  await expect(page.getByText('No proposals match this scope.')).toBeVisible();
+  await page.getByRole('link', { name: 'Configure sandbox policy' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Sandbox remediation policy' }),
+  ).toBeVisible();
   await page.getByRole('link', { name: 'Audit', exact: true }).click();
   await expect(
     page.getByText('CLOSE_INCIDENT · OK', { exact: true }),

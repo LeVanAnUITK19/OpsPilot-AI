@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-export COMPOSE_FILE=deploy/compose/compose.yml:tests/fixtures/providers/compose.yml
+export COMPOSE_FILE=deploy/compose/compose.yml:tests/fixtures/providers/compose.yml:tests/fixtures/providers/remediation-compose.yml
 export COMPOSE_PROJECT_NAME=opspilot-m2-ci
 export WEB_PORT=18082
 export OPSPILOT_TEST_ORIGIN=http://127.0.0.1:18082
@@ -12,9 +12,11 @@ if docker network inspect opspilot-m2-providers >/dev/null 2>&1 ||
   exit 1
 fi
 
-export OPSPILOT_M2_FIXTURES
+export OPSPILOT_M2_FIXTURES OPSPILOT_EXEC_FIXTURES
 OPSPILOT_M2_FIXTURES=$(mktemp -d)
+OPSPILOT_EXEC_FIXTURES=$(mktemp -d)
 chmod 0755 "$OPSPILOT_M2_FIXTURES"
+chmod 0755 "$OPSPILOT_EXEC_FIXTURES"
 export POSTGRES_PASSWORD OPSPILOT_TEST_ADMIN_PASSWORD
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 OPSPILOT_TEST_ADMIN_PASSWORD=$(openssl rand -hex 24)
@@ -30,36 +32,58 @@ cleanup() {
     KUBECONFIG="$OPSPILOT_M2_FIXTURES/kubeconfig" "$tool" cluster delete "$cluster" || true
   fi
   docker compose down --volumes --remove-orphans
-  rm -f -- "$OPSPILOT_M2_FIXTURES"/{k3d,kubeconfig,kube-ca.crt,kube,kube-next,kube-invalid,policy.json,policy.tmp,test-state.json}
+  rm -f -- "$OPSPILOT_M2_FIXTURES"/{k3d,kubeconfig,kube-ca.crt,kube,kube-next,kube-invalid,policy.json,policy.tmp,test-state.json,restart-state.json,restart-marker}
+  rm -f -- "$OPSPILOT_EXEC_FIXTURES"/{policy.json,executor,kube-ca.crt,password}
   rmdir -- "$OPSPILOT_M2_FIXTURES"
+  rmdir -- "$OPSPILOT_EXEC_FIXTURES"
 }
 trap cleanup EXIT
 curl -fsSL --retry 3 https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64 -o "$tool"
 echo "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0  $tool" | sha256sum -c
 chmod 0700 "$tool"
 docker compose config --quiet
-docker compose up --build --wait --wait-timeout 120
+docker compose up --build --wait --wait-timeout 120 web connector_worker incident_relay agent_worker verification_worker m2-prometheus m2-loki
 docker compose run --rm migrate alembic check
 export OPSPILOT_M2_CIDR
 OPSPILOT_M2_CIDR=$(docker network inspect --format '{{(index .IPAM.Config 0).Subnet}}' opspilot-m2-providers)
-KUBECONFIG="$OPSPILOT_M2_FIXTURES/kubeconfig" "$tool" cluster create "$cluster" \
+KUBECONFIG="$OPSPILOT_M2_FIXTURES/kubeconfig" timeout 240s "$tool" cluster create "$cluster" \
   --network opspilot-m2-providers --api-port 127.0.0.1:16443 --wait --timeout 180s \
   --kubeconfig-update-default=false --kubeconfig-switch-context=false \
   --image rancher/k3s:v1.35.2-k3s1@sha256:c3184157c3048112bab0c3e17405991da486cb3413511eba23f7650efd70776b \
   --k3s-arg "--tls-san=$node@server:0" \
-  --k3s-arg "--disable=traefik,servicelb,metrics-server,local-storage@server:0"
+  --k3s-arg "--disable=traefik,servicelb,metrics-server@server:0"
 docker exec -i "$node" kubectl apply -f - < tests/fixtures/providers/kubernetes.yml
+docker exec -i "$node" kubectl apply -f - < tests/fixtures/providers/restart.yaml
 docker exec "$node" kubectl -n demo-a wait pod/agent-fixture --for=condition=Ready --timeout=110s
+docker exec "$node" kubectl -n demo-a rollout status deployment/restart-fixture --timeout=90s
 docker exec "$node" cat /var/lib/rancher/k3s/server/tls/server-ca.crt > "$OPSPILOT_M2_FIXTURES/kube-ca.crt"
 docker exec "$node" kubectl -n demo-a create token opspilot-reader --duration=15m > "$OPSPILOT_M2_FIXTURES/kube"
 docker exec "$node" kubectl -n demo-a create token opspilot-reader --duration=20m > "$OPSPILOT_M2_FIXTURES/kube-next"
 printf '%s\n' 'synthetic-invalid-credential' > "$OPSPILOT_M2_FIXTURES/kube-invalid"
 chmod 0644 "$OPSPILOT_M2_FIXTURES"/{kube-ca.crt,kube,kube-next,kube-invalid}
+cp "$OPSPILOT_M2_FIXTURES/kube-ca.crt" "$OPSPILOT_EXEC_FIXTURES/kube-ca.crt"
+docker exec "$node" kubectl -n demo-a create token opspilot-restart --duration=20m > "$OPSPILOT_EXEC_FIXTURES/executor"
+chmod 0644 "$OPSPILOT_EXEC_FIXTURES"/{executor,kube-ca.crt}
 docker compose exec -T api python - < tests/smoke/seed_providers.py
 printf '%s\n' "$OPSPILOT_TEST_ADMIN_PASSWORD" | docker compose run --rm -T migrate \
   python -m opspilot.modules.identity.bootstrap --workspace 'Providers CI' --email m1-admin@example.com --password-stdin
 python3 tests/smoke/connectors.py
 python3 tests/smoke/agents.py providers
+python3 tests/smoke/remediation.py prepare
+docker exec "$node" kubectl -n demo-a annotate deployment/restart-fixture fixture.opspilot.io/revision=changed
+if docker exec "$node" kubectl -n demo-a --as=system:serviceaccount:demo-a:opspilot-restart \
+    patch deployment/restart-fixture --dry-run=server --type=merge -p '{"spec":{"replicas":2}}'; then
+  echo 'Admission allowed a deployment change outside the restart annotation.'
+  exit 1
+fi
+docker compose up -d executor
+python3 tests/smoke/remediation.py confirm
+actual_marker=$(docker exec "$node" kubectl -n demo-a get deployment restart-fixture \
+  -o 'jsonpath={.spec.template.metadata.annotations.opspilot\.io/restart-id}')
+[[ "$actual_marker" == "$(cat "$OPSPILOT_M2_FIXTURES/restart-marker")" ]]
+[[ "$(docker exec "$node" kubectl -n demo-a get deployment restart-fixture \
+  -o 'jsonpath={.spec.template.metadata.annotations.fixture\.opspilot\.io/preserve}')" == 'true' ]]
+bash tests/smoke/helm-local.sh "$tool" "$cluster" "$node" "$OPSPILOT_M2_FIXTURES/kubeconfig"
 docker exec "$node" kubectl -n demo-a delete deployment sample
 python3 tests/smoke/connectors.py --after-delete
 docker compose stop connector_worker

@@ -9,6 +9,7 @@ from opspilot.core.config import Settings
 from opspilot.modules.agents.models import Base
 from opspilot.modules.incidents.models import Incident as Incident
 from opspilot.modules.integrations.models import Integration as Integration
+from opspilot.modules.remediation.models import Proposal as Proposal
 
 settings = Settings()  # type: ignore[call-arg]  # BaseSettings loads the password from the environment.
 

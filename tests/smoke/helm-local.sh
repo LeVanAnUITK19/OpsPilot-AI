@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+tool=$1
+cluster=$2
+node=$3
+export KUBECONFIG=$4
+namespace=opspilot
+chart=deploy/helm/opspilot
+
+test -n "$KUBECONFIG"
+test "$(docker exec "$node" kubectl config current-context)" = default
+helm version --short
+helm lint "$chart"
+helm template opspilot "$chart" --namespace "$namespace" >/dev/null
+
+# The caller owns this disposable cluster. Keep all Helm objects inside it.
+docker exec "$node" kubectl create namespace "$namespace"
+password_file="$OPSPILOT_EXEC_FIXTURES/password"
+umask 077
+openssl rand -hex 24 > "$password_file"
+docker exec -i "$node" sh -c '
+  umask 077
+  password=$(mktemp)
+  trap '\''rm -f -- "$password"'\'' EXIT
+  cat > "$password"
+  kubectl -n "$1" create secret generic opspilot-database --from-file=password="$password"
+' sh "$namespace" < "$password_file"
+rm -f -- "$password_file"
+"$tool" image import -c "$cluster" opspilot-backend:m2 opspilot-web:m2 opspilot-postgres:m0
+helm upgrade --install opspilot "$chart" --namespace "$namespace" --wait --wait-for-jobs --timeout 5m
+docker exec "$node" kubectl -n "$namespace" exec deploy/web -- \
+  wget -qO- http://127.0.0.1:8080/api/v1/health/ready | grep -q '"status":"OK"'
+docker exec "$node" kubectl -n "$namespace" exec deploy/api -- alembic current --check-heads
+docker exec "$node" kubectl -n "$namespace" exec deploy/api -- alembic check
+docker exec "$node" kubectl -n "$namespace" exec deploy/web -- \
+  wget -qO- http://127.0.0.1:8080/ >/dev/null
+# A direct web-to-PostgreSQL socket must fail, while API readiness above requires the DB.
+if docker exec "$node" kubectl -n "$namespace" exec deploy/web -- nc -w 2 -z postgres 5432; then
+  echo 'Unexpected web access to PostgreSQL.'
+  exit 1
+fi
+helm uninstall opspilot --namespace "$namespace" --wait --timeout 90s
+test -z "$(docker exec "$node" kubectl -n "$namespace" get deploy -o name)"
+echo 'NFR10: Helm lint, install, health, migration, network isolation and uninstall passed'

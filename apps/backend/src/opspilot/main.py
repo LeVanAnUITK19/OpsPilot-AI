@@ -20,6 +20,7 @@ from opspilot.modules.identity import admin, auth, tenancy
 from opspilot.modules.incidents import dashboard, webhook
 from opspilot.modules.incidents.router import router as incidents_router
 from opspilot.modules.integrations.router import router as integrations_router
+from opspilot.modules.remediation.router import router as remediation_router
 
 
 @asynccontextmanager
@@ -61,6 +62,7 @@ for module_router in (
     dashboard.router,
     webhook.router,
     agents_router,
+    remediation_router,
 ):
     app.include_router(module_router, prefix="/api/v1")
 

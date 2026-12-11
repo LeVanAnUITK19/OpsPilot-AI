@@ -40,6 +40,16 @@ const routes = [
   '/chat/sessions',
   '/chat/sessions/{id}/messages',
   '/chat/messages/{id}/cancel',
+  '/admin/policies',
+  '/incidents/{id}/actions',
+  '/actions',
+  '/actions/{id}',
+  '/actions/{id}/decision',
+  '/actions/{id}/cancel',
+  '/actions/{id}/reconcile',
+  '/incidents/{id}/verifications',
+  '/verifications/{id}',
+  '/incidents/{id}/report',
 ];
 const paths = Object.fromEntries(
   routes.map((route) => [route, spec.paths[route]]),

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { Button } from '../../components/ui/Button';
 import { PageControls, Timestamp } from '../../components/ui/RecordControls';
 import { StartInvestigation } from '../agents/Investigation';
+import { IncidentRemediation } from '../remediation/Remediation';
 import { Failure } from '../../components/ui/RequestFeedback';
 import type { components } from '../../lib/identity.generated';
 import {
@@ -510,6 +511,19 @@ export function IncidentDetail({
             {canWrite && ['OPEN', 'TRIAGED'].includes(row.status) && (
               <StartInvestigation incident={row} session={session} />
             )}
+            <IncidentRemediation
+              incident={row}
+              session={session}
+              canWrite={canWrite}
+              sandbox={environment.stage === 'SANDBOX'}
+              recentRun={
+                timeline.data?.items.findLast(
+                  (event) =>
+                    event.event_type === 'INVESTIGATION_SUCCEEDED' &&
+                    typeof event.payload.investigation_id === 'string',
+                )?.payload.investigation_id as string | undefined
+              }
+            />
             <h2>Timeline</h2>
             <Failure error={timeline.error} />
             {timeline.isPending && <p role="status">Loading timeline…</p>}
@@ -528,6 +542,25 @@ export function IncidentDetail({
                         />
                         {typeof event.payload.disposition === 'string' &&
                           ' · ' + event.payload.disposition}
+                        {typeof event.payload.action_id === 'string' && (
+                          <p>
+                            <a href={'/approvals/' + event.payload.action_id}>
+                              View proposal
+                            </a>
+                          </p>
+                        )}
+                        {typeof event.payload.verification_id === 'string' && (
+                          <p>
+                            <a
+                              href={
+                                '/verifications/' +
+                                event.payload.verification_id
+                              }
+                            >
+                              View verification
+                            </a>
+                          </p>
+                        )}
                         {typeof event.payload.investigation_id === 'string' && (
                           <p>
                             <a

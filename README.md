@@ -83,6 +83,20 @@ Mount the private connector policy and credential directory read-only in `agent_
 
 The local rule-based assessment uses structured evidence and reports when it cannot establish a root cause. The test setup uses local assessment and disables off-host tracing. Run `bash tests/smoke/incident-stack.sh` for queue, scope and cancellation tests. Run `bash tests/smoke/provider-stack.sh` for tests with the disposable Kubernetes, Prometheus and Loki services.
 
+### Sandbox remediation
+
+An administrator activates a policy for specific discovered Deployments in **Approvals → Configure sandbox policy**. Deployments need the `opspilot.io/restart-allowed=true` label. The operator triages the incident, selects supporting evidence, and submits a proposal. Another authorized approver reviews the immutable target and approves or rejects it. Verification records three observation windows. A passed verification sets the incident to Resolved and leaves closure to the operator.
+
+Provision the executor credential with a distinct Kubernetes service account restricted to GET and PATCH on explicitly named sandbox Deployments. Enforce the annotation-only patch in admission. The isolated test's Role and admission policy are in `tests/fixtures/providers/restart.yaml`. Adapt the namespace, account and names for an authorized private sandbox. Mount the write token and private endpoint policy only in the executor. The same endpoint requires a separate read-only identity for the API and verifier.
+
+**Workload readiness** checks the expected updated and available replicas. **HTTP service recovery** additionally requires fresh `opspilot_service_http_error_ratio` and `opspilot_service_http_p95_seconds` recordings in every observation window, with thresholds of 1% and 0.5 s. Unavailable telemetry results in an inconclusive check. To review an uncertain restart, an independent approver uses **Reconcile observed result** and records a reason. The history retains the original UNKNOWN result.
+
+### Local Helm
+
+Build and import the Compose runtime images into your dedicated local k3d cluster. Create a namespace named `opspilot` and provision the existing Secret `opspilot-database` with a `password` key in that namespace. Run `helm upgrade --install opspilot deploy/helm/opspilot -n opspilot --wait --wait-for-jobs`. Forward the `web` Service to loopback port 18086 and use the corresponding `publicOrigin` value. The chart assumes a functional `local-path` StorageClass and a network-policy-capable CNI. It keeps the executor disabled until its policy ConfigMap, dedicated Secret and authorized egress are configured in Helm values.
+
+The disposable suite `bash tests/smoke/provider-stack.sh` installs and uninstalls the chart, checks database schema and network isolation, and verifies the approval and restart flow against the separately scoped test workload.
+
 ### Development checks
 
 Use Python 3.13 and `uv` for the backend. Use the Node version in `apps/web/.node-version` for the frontend. `make check-backend` and `make check-web` run the local gates. On Windows without Make, run the individual commands from the appropriate app directory.

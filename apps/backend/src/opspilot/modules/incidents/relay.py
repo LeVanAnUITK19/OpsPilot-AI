@@ -18,10 +18,12 @@ from opspilot.modules.agents.service import finish, may_operate
 from opspilot.modules.identity.models import Environment, Project
 from opspilot.modules.incidents.models import JOB_TYPE, Alert, Incident, Outbox
 from opspilot.modules.integrations.models import Integration, Job
+from opspilot.modules.remediation.models import EXECUTE, VERIFY
 
 logger = logging.getLogger(__name__)
 STREAM = "opspilot:incident-events"
 AGENT_STREAM = "opspilot:agent-jobs"
+REMEDIATION_STREAMS = {EXECUTE: "opspilot:executor", VERIFY: "opspilot:verification"}
 
 
 async def claim(engine: AsyncEngine) -> tuple[UUID, datetime] | None:
@@ -30,7 +32,7 @@ async def claim(engine: AsyncEngine) -> tuple[UUID, datetime] | None:
         row = await db.scalar(
             select(Outbox)
             .where(
-                Outbox.job_type.in_((JOB_TYPE, *AGENT_KINDS)),
+                Outbox.job_type.in_((JOB_TYPE, *AGENT_KINDS, *REMEDIATION_STREAMS)),
                 or_(
                     (Outbox.state == "PENDING") & (Outbox.next_attempt_at <= now),
                     (Outbox.state == "SENDING") & (Outbox.lease_until <= now),
@@ -69,6 +71,9 @@ async def deliver(engine: AsyncEngine, broker: Redis, id: UUID, lease: datetime)
         )
         if row.job_type in AGENT_KINDS:
             await deliver_agent(db, broker, row, job)
+            return
+        if row.job_type in REMEDIATION_STREAMS:
+            await deliver_remediation(broker, row, job)
             return
 
         incident_id = UUID(row.payload["incident_id"])
@@ -162,6 +167,29 @@ async def deliver_agent(db: AsyncSession, broker: Redis, row: Outbox, job: Job |
         if row.attempts >= 7:
             row.state = "DEAD"
             await finish(db, job, "FAILED", "BROKER_UNAVAILABLE")
+        else:
+            row.state = "PENDING"
+            row.next_attempt_at = datetime.now(UTC) + timedelta(seconds=min(2**row.attempts, 60))
+        return
+    row.state = "SENT"
+
+
+async def deliver_remediation(broker: Redis, row: Outbox, job: Job | None) -> None:
+    if job is None or job.state != "QUEUED":
+        row.state = "DEAD"
+        return
+    try:
+        async with asyncio.timeout(3):
+            confirmation = await broker.xadd(
+                REMEDIATION_STREAMS[row.job_type],
+                {"job_id": str(job.id), "environment_id": str(job.environment_id)},
+                maxlen=1000,
+            )
+            if not confirmation:
+                raise RedisError("Missing stream acknowledgement")
+    except (RedisError, TimeoutError):
+        if row.attempts >= 7:
+            row.state = "DEAD"
         else:
             row.state = "PENDING"
             row.next_attempt_at = datetime.now(UTC) + timedelta(seconds=min(2**row.attempts, 60))
