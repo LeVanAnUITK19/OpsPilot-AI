@@ -21,6 +21,7 @@ spec:
     metadata:
       labels: {app: postgres}
     spec:
+      enableServiceLinks: false
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 70, runAsGroup: 70, fsGroup: 70}
       containers:
@@ -67,6 +68,7 @@ spec:
     metadata:
       labels: {app: redis}
     spec:
+      enableServiceLinks: false
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 999, runAsGroup: 999}
       containers:

@@ -58,6 +58,10 @@ docker exec -i "$node" kubectl apply -f - < tests/fixtures/providers/kubernetes.
 docker exec -i "$node" kubectl apply -f - < tests/fixtures/providers/restart.yaml
 docker exec "$node" kubectl -n demo-a wait pod/agent-fixture --for=condition=Ready --timeout=110s
 docker exec "$node" kubectl -n demo-a rollout status deployment/restart-fixture --timeout=90s
+if [[ "${1:-}" == '--helm-only' ]]; then
+  bash tests/smoke/helm-local.sh "$tool" "$cluster" "$node" "$OPSPILOT_M2_FIXTURES/kubeconfig"
+  exit
+fi
 docker exec "$node" cat /var/lib/rancher/k3s/server/tls/server-ca.crt > "$OPSPILOT_M2_FIXTURES/kube-ca.crt"
 docker exec "$node" kubectl -n demo-a create token opspilot-reader --duration=15m > "$OPSPILOT_M2_FIXTURES/kube"
 docker exec "$node" kubectl -n demo-a create token opspilot-reader --duration=20m > "$OPSPILOT_M2_FIXTURES/kube-next"

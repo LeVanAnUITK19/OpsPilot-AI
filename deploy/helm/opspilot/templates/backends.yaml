@@ -20,6 +20,7 @@ spec:
       labels: {app: {{ $name }}, opspilot.io/role: backend}
       annotations: {opspilot.io/release-revision: {{ quote $root.Release.Revision }}}
     spec:
+      enableServiceLinks: false
       automountServiceAccountToken: false
       securityContext: {runAsUser: 10001, runAsGroup: 10001, runAsNonRoot: true}
       initContainers: {{ include "opspilot.schemaInit" $root | nindent 8 }}

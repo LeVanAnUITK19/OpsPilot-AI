@@ -10,6 +10,7 @@ spec:
     metadata:
       labels: {app: web}
     spec:
+      enableServiceLinks: false
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 101, runAsGroup: 101}
       containers:

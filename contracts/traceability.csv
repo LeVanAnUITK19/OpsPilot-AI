@@ -27,12 +27,12 @@ FR-15,P0,M4,Evidence,TC-15,"Lưu source, observation time, query template, redac
 FR-16,P0,M4,RCA,TC-16,"Summary, impact, hypothesis, supporting/contradicting IDs, confidence qualitative, missing evidence; reject reference không cùng run/scope.",PASS
 FR-17,P0,M4,ChatOps,TC-17,"Session theo env; 202 message/job; user/assistant messages; read-only tools; polling, no mutation.",PASS
 FR-26,P0,M4,Cancellation,TC-26,Cooperative cancellation investigation/chat; stale jobs fail/reconcile; mutation không coi cancellation là rollback.,PASS
-FR-18,P0,M5,Action proposal,TC-18,"Operator tạo proposal từ evidence, immutable canonical payload, target UID, verification profile, policy version; Agent chỉ đề xuất nháp.",NOT_RUN
-FR-19,P0,M5,Approval,TC-19,Approver khác proposer; approve/reject reason; expiry 15m default; optimistic version; không self approval.,NOT_RUN
-FR-20,P0,M5,Executor,TC-20,Claim atomic một lần; recheck grant/policy/hash/expiry/UID/resourceVersion và env; UNKNOWN khi external result không rõ.,NOT_RUN
-FR-21,P0,M5,Restricted restart,TC-21,"Chỉ restart Deployment sandbox allowlisted, non-GitOps; cooldown 10m; one in-flight/target; patch đúng annotation, không shell.",NOT_RUN
-FR-22,P0,M5,Recovery verification,TC-22,"Readiness + symptom metrics theo profile, 3 cửa sổ đủ dữ liệu; PASSED/FAILED/INCONCLUSIVE; không tự đóng incident.",NOT_RUN
-FR-24,P0,M5,Incident report,TC-24,"Markdown/JSON: timeline, evidence, RCA, decision, execution, verification; không raw secret; nguồn và timestamps.",NOT_RUN
+FR-18,P0,M5,Action proposal,TC-18,"Operator tạo proposal từ evidence, immutable canonical payload, target UID, verification profile, policy version; Agent chỉ đề xuất nháp.",PASS
+FR-19,P0,M5,Approval,TC-19,Approver khác proposer; approve/reject reason; expiry 15m default; optimistic version; không self approval.,PASS
+FR-20,P0,M5,Executor,TC-20,Claim atomic một lần; recheck grant/policy/hash/expiry/UID/resourceVersion và env; UNKNOWN khi external result không rõ.,PASS
+FR-21,P0,M5,Restricted restart,TC-21,"Chỉ restart Deployment sandbox allowlisted, non-GitOps; cooldown 10m; one in-flight/target; patch đúng annotation, không shell.",PASS
+FR-22,P0,M5,Recovery verification,TC-22,"Readiness + symptom metrics theo profile, 3 cửa sổ đủ dữ liệu; PASSED/FAILED/INCONCLUSIVE; không tự đóng incident.",PASS
+FR-24,P0,M5,Incident report,TC-24,"Markdown/JSON: timeline, evidence, RCA, decision, execution, verification; không raw secret; nguồn và timestamps.",PASS
 FR-CACHE-01,P1,M6,Cache metrics,TC-CACHE-01,"Hits/misses per layer, source/time, delta counters; reset-safe; not available != zero.",NOT_RUN
 FR-CACHE-02,P1,M6,Hit ratio,TC-CACHE-02,hits/(hits+misses) trong cùng scope/window; denom zero → null; CDN status khác báo riêng.,NOT_RUN
 FR-CACHE-03,P1,M6,CDN analytics,TC-CACHE-03,"Cloudflare connector read-only theo zone được cấp; cache status, origin request/bytes nếu API/gói hỗ trợ.",NOT_RUN

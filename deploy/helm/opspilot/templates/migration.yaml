@@ -10,6 +10,7 @@ spec:
     metadata:
       labels: {app: migrate, opspilot.io/role: backend}
     spec:
+      enableServiceLinks: false
       restartPolicy: Never
       automountServiceAccountToken: false
       securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001}

@@ -37,6 +37,7 @@ from opspilot.modules.remediation.service import (
 
 logger = logging.getLogger(__name__)
 LEASE = timedelta(seconds=35)
+PATCH_BUDGET = timedelta(seconds=5)
 
 
 async def execution_gate(db: AsyncSession, row: Proposal, job: Job) -> tuple[Resource, Integration]:
@@ -256,7 +257,7 @@ async def dispatch(
         await db.scalar(select(Workspace.id).where(Workspace.id == workspace).with_for_update())
         resource, integration = await execution_gate(db, row, job)
         resource_version = row.expected_resource_version
-        expires_at = row.expires_at
+        lease = job.lease_until
         if reference is None or reference == await active_reference(db, integration):
             return "FAILED", "EXECUTOR_IDENTITY_REQUIRED"
         target_config = Config(namespace_allowlist=[resource.namespace])
@@ -271,10 +272,39 @@ async def dispatch(
             )
         except ConnectorError as error:
             return "FAILED", error.code
-        if expires_at <= datetime.now(UTC):
-            return "FAILED", "APPROVAL_EXPIRED"
         if inspected.version != resource_version:
             return "FAILED", "TARGET_CHANGED"
+        async with AsyncSession(engine) as check_db, check_db.begin():
+            await check_db.scalar(
+                select(Workspace.id).where(Workspace.id == workspace).with_for_update()
+            )
+            current_job = await check_db.get(Job, id)
+            current_action = await check_db.get(Proposal, id)
+            if (
+                current_job is None
+                or current_action is None
+                or current_job.state != "RUNNING"
+                or current_action.status != "EXECUTING"
+                or current_job.lease_until != lease
+                or lease is None
+                or lease <= datetime.now(UTC) + PATCH_BUDGET
+            ):
+                return "FAILED", "EXECUTOR_LEASE_EXPIRED"
+            latest_resource, latest_integration = await execution_gate(
+                check_db, current_action, current_job
+            )
+            if (
+                latest_resource.id != resource.id
+                or latest_integration.id != integration.id
+                or latest_integration.endpoint != integration.endpoint
+                or current_action.expected_resource_version != inspected.version
+            ):
+                return "FAILED", "TARGET_CHANGED"
+            approval_deadline = current_action.expires_at
+        if approval_deadline <= datetime.now(UTC):
+            return "FAILED", "APPROVAL_EXPIRED"
+        if lease <= datetime.now(UTC) + PATCH_BUDGET:
+            return "FAILED", "EXECUTOR_LEASE_EXPIRED"
         return await restart(client, resource, inspected, id)
 
 

@@ -40,7 +40,13 @@ docker exec -i "$node" sh -c '
 ' sh "$namespace" < "$password_file"
 rm -f -- "$password_file"
 "$tool" image import -c "$cluster" opspilot-backend:m2 opspilot-web:m2 opspilot-postgres:m0
-helm upgrade --install opspilot "$chart" --namespace "$namespace" --wait --wait-for-jobs --timeout 5m
+if ! helm upgrade --install opspilot "$chart" --namespace "$namespace" --wait --wait-for-jobs --timeout 4m; then
+  docker exec "$node" kubectl -n "$namespace" get pods,jobs,pvc
+  docker exec "$node" kubectl -n "$namespace" logs -l app=migrate --tail=20 || true
+  docker exec "$node" kubectl -n "$namespace" logs deploy/postgres --tail=20 || true
+  docker exec "$node" kubectl -n "$namespace" logs deploy/api -c wait-schema --tail=20 || true
+  exit 1
+fi
 docker exec "$node" kubectl -n "$namespace" exec deploy/web -- \
   wget -qO- http://127.0.0.1:8080/api/v1/health/ready | grep -q '"status":"OK"'
 docker exec "$node" kubectl -n "$namespace" exec deploy/api -- alembic current --check-heads
