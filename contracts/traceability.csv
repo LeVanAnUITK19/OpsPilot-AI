@@ -18,15 +18,15 @@ FR-08,P0,M3,Manual incident,TC-08,"Operator tạo title, severity, resource opti
 FR-09,P0,M3,Incident browsing,TC-09,"List/filter/pagination, detail/timeline; chỉ dữ liệu đúng scope.",PASS
 FR-23,P0,M3,Incident lifecycle,TC-23,Transition hợp lệ + optimistic version; đóng RESOLVED hoặc false positive/cancelled có lý do; audit.,PASS
 FR-25,P0,M3,Audit,TC-25,"Append-only ở app, actor/action/resource/time/request id/result; redacted; admin không có endpoint sửa/xóa.",PASS
-FR-10,P0,M4,Investigation jobs,TC-10,202 sau durable commit+outbox; một active run/incident; job retry có giới hạn; có polling.,NOT_RUN
-FR-11,P0,M4,Prometheus tool,TC-11,"Template query allowlist, resource mapping, bounded window/points; empty khác error.",NOT_RUN
-FR-12,P0,M4,Kubernetes tool,TC-12,Đọc pod/deployment/events/log bounded; không exec/secret; UID/scope kiểm tra.,NOT_RUN
-FR-13,P0,M4,Loki tool,TC-13,"Log template theo labels verified, redaction, limit; không arbitrary LogQL.",NOT_RUN
-FR-14,P0,M4,Agent orchestration,TC-14,"Planner chọn capability, thu evidence, budget/timeouts; kết thúc partial/inconclusive nếu thiếu dữ liệu.",NOT_RUN
-FR-15,P0,M4,Evidence,TC-15,"Lưu source, observation time, query template, redacted bounded output, tool execution ID, truncation và integrity hash.",NOT_RUN
-FR-16,P0,M4,RCA,TC-16,"Summary, impact, hypothesis, supporting/contradicting IDs, confidence qualitative, missing evidence; reject reference không cùng run/scope.",NOT_RUN
-FR-17,P0,M4,ChatOps,TC-17,"Session theo env; 202 message/job; user/assistant messages; read-only tools; polling, no mutation.",NOT_RUN
-FR-26,P0,M4,Cancellation,TC-26,Cooperative cancellation investigation/chat; stale jobs fail/reconcile; mutation không coi cancellation là rollback.,NOT_RUN
+FR-10,P0,M4,Investigation jobs,TC-10,202 sau durable commit+outbox; một active run/incident; job retry có giới hạn; có polling.,PASS
+FR-11,P0,M4,Prometheus tool,TC-11,"Template query allowlist, resource mapping, bounded window/points; empty khác error.",PASS
+FR-12,P0,M4,Kubernetes tool,TC-12,Đọc pod/deployment/events/log bounded; không exec/secret; UID/scope kiểm tra.,PASS
+FR-13,P0,M4,Loki tool,TC-13,"Log template theo labels verified, redaction, limit; không arbitrary LogQL.",PASS
+FR-14,P0,M4,Agent orchestration,TC-14,"Planner chọn capability, thu evidence, budget/timeouts; kết thúc partial/inconclusive nếu thiếu dữ liệu.",PASS
+FR-15,P0,M4,Evidence,TC-15,"Lưu source, observation time, query template, redacted bounded output, tool execution ID, truncation và integrity hash.",PASS
+FR-16,P0,M4,RCA,TC-16,"Summary, impact, hypothesis, supporting/contradicting IDs, confidence qualitative, missing evidence; reject reference không cùng run/scope.",PASS
+FR-17,P0,M4,ChatOps,TC-17,"Session theo env; 202 message/job; user/assistant messages; read-only tools; polling, no mutation.",PASS
+FR-26,P0,M4,Cancellation,TC-26,Cooperative cancellation investigation/chat; stale jobs fail/reconcile; mutation không coi cancellation là rollback.,PASS
 FR-18,P0,M5,Action proposal,TC-18,"Operator tạo proposal từ evidence, immutable canonical payload, target UID, verification profile, policy version; Agent chỉ đề xuất nháp.",NOT_RUN
 FR-19,P0,M5,Approval,TC-19,Approver khác proposer; approve/reject reason; expiry 15m default; optimistic version; không self approval.,NOT_RUN
 FR-20,P0,M5,Executor,TC-20,Claim atomic một lần; recheck grant/policy/hash/expiry/UID/resourceVersion và env; UNKNOWN khi external result không rõ.,NOT_RUN

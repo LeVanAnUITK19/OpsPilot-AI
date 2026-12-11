@@ -8,7 +8,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M1 | Identity, project, environment, RBAC | VERIFIED | TC-01, TC-02 and TC-33 through TC-35 passed locally. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48759588424) passed all four jobs. |
 | M2 | Integrations, discovery, mappings | VERIFIED | E2E-02 passed against a disposable K3s, Prometheus and Loki stack. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48788787127) passed all five jobs. |
 | M3 | Incidents, alerts, dashboard | VERIFIED | Local Alertmanager and broker-outage integration passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48794613126) passed all five jobs, including the live provider dashboard and Playwright. |
-| M4 | Agent, evidence, ChatOps | IN_PROGRESS | Migration, investigation worker, read tools and ChatOps implemented. Isolated verification in progress. |
+| M4 | Agent, evidence, ChatOps | VERIFIED | Isolated queue and scope tests passed locally. [Provider CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48799693481/job/150034096424) verified Kubernetes, Prometheus and Loki evidence, RCA citations and ChatOps isolation. |
 | M5 | Approval, restart, verification, local Helm, R1 gates | NOT_STARTED | — |
 | M6 | Cache/CDN analytics | NOT_STARTED | — |
 | M7 | Performance Lab + scaling | NOT_STARTED | — |
@@ -126,6 +126,8 @@ The test receivers and data sources run on private disposable networks. Recordin
 - Local `ruff check . ../../tests/smoke`, `mypy src migrations tests` and `pytest -p no:cacheprovider` passed (17 tests). Tests covered scope-bound Prometheus templates, evidence size and hash, corroboration requirements and rejection of a forged evidence reference after one repair attempt.
 - Local `bash tests/smoke/incident-stack.sh` passed with PostgreSQL, Redis and Alertmanager in a disposable Compose project. It verified duplicate requests, queued cancellation, revoked environment grants, stale leases, command refusal and inconclusive assessments when telemetry is missing.
 - Local `alembic current --check-heads`, `alembic check`, `alembic downgrade 0004_incidents`, `alembic upgrade head` and a second `alembic check` passed against PostgreSQL in the isolated migration project. Both health checks returned HTTP 200.
+- `npm run generate:api -- --check`, `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm test` (3 tests), `npm run build`, `openapi-spec-validator ../../contracts/openapi.yaml` and `actionlint -color=false` passed locally.
+- On commit `0d79514`, hosted `bash tests/smoke/provider-stack.sh` passed with actual Kubernetes resource, event and pod log reads, Prometheus range samples, and Loki stream data. The suite uses synthetic log text to verify redaction, SHA-256 integrity, RCA evidence ownership and ChatOps isolation. [Provider CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48799693481/job/150034096424)
 
 ### Scope
 

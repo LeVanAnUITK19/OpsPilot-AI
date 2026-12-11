@@ -1,7 +1,7 @@
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
 
@@ -40,6 +40,7 @@ LOG_FILTERS = {
     "TIMEOUTS": ' |~ "(?i)timeout|timed out|deadline exceeded"',
     "STARTUP": ' |~ "(?i)starting|started|ready"',
 }
+LABEL_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,63}")
 REASONS = frozenset(
     {
         "OOMKilled",
@@ -153,7 +154,6 @@ async def mapped_target(
                     Mapping.environment_id == resource.environment_id,
                     Mapping.verified_at.is_not(None),
                     Integration.kind == kind,
-                    Integration.state.in_(("CONNECTED", "DEGRADED")),
                 )
                 .limit(2)
             )
@@ -164,9 +164,12 @@ async def mapped_target(
     if len(rows) != 1:
         raise ConnectorError("policy", "MAPPING_REQUIRED" if not rows else "AMBIGUOUS_MAPPING")
     integration, labels = rows[0]
+    if integration.state not in {"CONNECTED", "DEGRADED"}:
+        raise ConnectorError("policy", "CONNECTOR_UNAVAILABLE")
     if (
-        set(labels) != {"namespace", "service"}
-        or labels["namespace"] != resource.namespace
+        not 2 <= len(labels) <= 8
+        or labels.get("namespace") != resource.namespace
+        or any(not LABEL_KEY.fullmatch(key) or key.startswith("__") for key in labels)
         or any(not SAFE_LABEL.fullmatch(value) for value in labels.values())
     ):
         raise ConnectorError("policy", "INVALID_MAPPING")
@@ -194,7 +197,7 @@ async def resource_and_connector(
     if row is None:
         raise ConnectorError("policy", "RESOURCE_NOT_AUTHORIZED")
     resource, integration = row
-    if resource.stale:
+    if resource.stale or resource.last_seen_at < datetime.now(UTC) - timedelta(minutes=15):
         raise ConnectorError("policy", "RESOURCE_STALE")
     if integration.state != "CONNECTED":
         raise ConnectorError("policy", "CONNECTOR_UNAVAILABLE")

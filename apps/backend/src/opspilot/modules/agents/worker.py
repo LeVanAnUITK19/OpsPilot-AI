@@ -246,7 +246,9 @@ async def plan(engine: AsyncEngine, task: Task) -> tuple[list[Call], list[str]]:
             Call("get_kubernetes_events", resource.id, task.window),
         ]
         if resource.kind == "Pod":
-            calls.append(Call("get_pod_logs", resource.id, task.window))
+            previous = bool(re.search(r"\b(?:previous|prior)\b", task.question, re.IGNORECASE))
+            calls.append(Call("get_pod_logs", resource.id, task.window, previous=previous))
+        prompt = task.question.lower()
         missing = []
         for kind in ("PROMETHEUS", "LOKI"):
             try:
@@ -255,21 +257,37 @@ async def plan(engine: AsyncEngine, task: Task) -> tuple[list[Call], list[str]]:
                 missing.append(f"One verified {kind.title()} mapping")
                 continue
             if kind == "PROMETHEUS":
-                prompt = task.question.lower()
-                metric = (
-                    "HTTP_LATENCY_P95"
-                    if "latency" in prompt
-                    else (
-                        "HTTP_ERROR_RATE"
-                        if "http" in prompt or "error rate" in prompt
-                        else "CPU_USAGE"
-                        if "cpu" in prompt
-                        else "MEMORY_USAGE"
-                    )
+                metric = next(
+                    (
+                        template
+                        for token, template in (
+                            ("latency", "HTTP_LATENCY_P95"),
+                            ("error rate", "HTTP_ERROR_RATE"),
+                            ("request rate", "REQUEST_RATE"),
+                            ("ready replica", "READY_REPLICAS"),
+                            ("throttl", "CPU_THROTTLING"),
+                            ("cpu", "CPU_USAGE"),
+                            ("memory limit", "MEMORY_LIMIT"),
+                        )
+                        if token in prompt
+                    ),
+                    "MEMORY_USAGE",
                 )
                 calls.append(Call("query_metrics", resource.id, task.window, metric))
             else:
-                calls.append(Call("query_logs", resource.id, task.window, "RECENT"))
+                logs = next(
+                    (
+                        template
+                        for token, template in (
+                            ("timeout", "TIMEOUTS"),
+                            ("error", "ERRORS"),
+                            ("startup", "STARTUP"),
+                        )
+                        if token in prompt
+                    ),
+                    "RECENT",
+                )
+                calls.append(Call("query_logs", resource.id, task.window, logs))
         return calls, missing
 
 

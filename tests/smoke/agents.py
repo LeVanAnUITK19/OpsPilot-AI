@@ -281,6 +281,7 @@ def providers(admin: Client, root: Path) -> None:
         assert by_tool[tool]["content"]["status"] == "OK", (tool, by_tool[tool])
     metrics = by_tool["query_metrics"]["content"]
     assert metrics["arguments"]["template"] == "MEMORY_USAGE" and metrics["observations"]["points"]
+    assert by_tool["query_logs"]["content"]["arguments"]["template"] == "ERRORS"
     for tool in ("get_pod_logs", "query_logs"):
         assert any(
             item["category"] == "ERROR" for item in by_tool[tool]["content"]["observations"]["logs"]
