@@ -53,9 +53,11 @@ docker exec "$node" kubectl -n "$namespace" exec deploy/api -- alembic current -
 docker exec "$node" kubectl -n "$namespace" exec deploy/api -- alembic check
 docker exec "$node" kubectl -n "$namespace" exec deploy/web -- \
   wget -qO- http://127.0.0.1:8080/ >/dev/null
+echo 'Helm web and database-backed health checks passed'
 # A direct web-to-PostgreSQL socket must fail, while API readiness above requires the DB.
-docker exec "$node" kubectl -n "$namespace" exec deploy/web -- nslookup postgres >/dev/null
-if docker exec "$node" kubectl -n "$namespace" exec deploy/web -- nc -w 2 postgres 5432 </dev/null; then
+postgres_ip=$(docker exec "$node" kubectl -n "$namespace" get svc postgres -o 'jsonpath={.spec.clusterIP}')
+test -n "$postgres_ip"
+if docker exec "$node" kubectl -n "$namespace" exec deploy/web -- nc -w 2 "$postgres_ip" 5432 </dev/null; then
   echo 'Unexpected web access to PostgreSQL.'
   exit 1
 fi
