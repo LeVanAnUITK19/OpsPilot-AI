@@ -110,6 +110,20 @@ def discover(admin: Client, path: str) -> dict[str, Any]:
 
 def real_checks(admin: Client, path: Path) -> None:
     workspace, a, b = prepare(admin, path)
+    config = {
+        "environment_id": a,
+        "kind": "KUBERNETES",
+        "name": "Rejected connector",
+        "endpoint": KUBE,
+        "config": {"namespace_allowlist": ["demo-a"]},
+        "secret_ref": PRIMARY,
+    }
+    for overrides, code in (
+        ({"environment_id": b}, "TARGET_NOT_AUTHORIZED"),
+        ({"config": {"namespace_allowlist": ["demo-b"]}}, "NAMESPACE_NOT_AUTHORIZED"),
+        ({"secret_ref": "local-vault://unapproved"}, "CREDENTIAL_NOT_AUTHORIZED"),
+    ):
+        admin.request("/integrations", 422, method="POST", body=config | overrides, code=code)
     kube = add(admin, a, "KUBERNETES", KUBE, "demo-a", PRIMARY)
     prom = add(admin, a, "PROMETHEUS", PROMETHEUS, "demo-a")
     loki = add(admin, a, "LOKI", LOKI, "demo-a")
@@ -225,8 +239,7 @@ def real_checks(admin: Client, path: Path) -> None:
     )
 
 
-def stale_and_revoke(admin: Client, path: Path) -> None:
-    state = json.loads((path / "test-state.json").read_text(encoding="utf-8"))
+def check_stale(admin: Client, state: dict[str, Any]) -> None:
     job = discover(admin, state["kube"] + "/discover")
     assert job["result"]["newly_stale"] >= 1
     resources = admin.request(query("/resources", environment_id=state["environment"]), 200)[
@@ -236,7 +249,16 @@ def stale_and_revoke(admin: Client, path: Path) -> None:
     mappings = admin.request(query("/service-mappings", environment_id=state["environment"]), 200)[
         "items"
     ]
-    assert all(item["verified_at"] is None for item in mappings)
+    assert len(mappings) == 2 and all(item["verified_at"] is None for item in mappings)
+    assert admin.request(f"/resources/{state['resource']}/health", 200)["status"] == "UNKNOWN"
+    print("TC-04 and TC-37: a full scan marks missing resources stale and invalidates mappings")
+
+
+def check_revocation(admin: Client, state: dict[str, Any]) -> None:
+    discover_path = state["kube"] + "/discover"
+    queued = admin.request(discover_path, 202, method="POST", idempotency_key=uuid4().hex)
+    poll_url = queued["poll_url"].removeprefix("/api/v1")
+    assert admin.request(poll_url, 200)["state"] == "QUEUED"
     revoked = admin.request(
         state["kube"] + "/revoke",
         200,
@@ -244,21 +266,29 @@ def stale_and_revoke(admin: Client, path: Path) -> None:
         body={"version": state["version"], "reason": "Disposable verification"},
     )
     assert revoked["state"] == "REVOKED"
-    admin.request(state["kube"] + "/discover", 422, method="POST", idempotency_key=uuid4().hex)
-    print("TC-04 and TC-38: full scan marks resources stale and revoke disables discovery")
+    cancelled = admin.request(poll_url, 200)
+    assert cancelled["state"] == "CANCELLED" and cancelled["error_code"] == "CONNECTOR_REVOKED"
+    admin.request(discover_path, 422, method="POST", idempotency_key=uuid4().hex)
+    print("TC-38: revocation cancels queued discovery and prevents new discovery")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--after-delete", action="store_true")
+    phase = parser.add_mutually_exclusive_group()
+    phase.add_argument("--after-delete", action="store_true")
+    phase.add_argument("--revoke", action="store_true")
     options = parser.parse_args()
     client = Client()
     client.login(ADMIN, os.environ["OPSPILOT_TEST_ADMIN_PASSWORD"])
     path = Path(os.environ["OPSPILOT_M2_FIXTURES"])
-    if options.after_delete:
-        stale_and_revoke(client, path)
-    else:
+    if not (options.after_delete or options.revoke):
         real_checks(client, path)
+        return
+    state = json.loads((path / "test-state.json").read_text(encoding="utf-8"))
+    if options.after_delete:
+        check_stale(client, state)
+    else:
+        check_revocation(client, state)
 
 
 if __name__ == "__main__":

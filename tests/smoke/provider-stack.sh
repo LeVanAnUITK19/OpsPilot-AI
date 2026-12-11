@@ -60,3 +60,17 @@ printf '%s\n' "$OPSPILOT_TEST_ADMIN_PASSWORD" | docker compose run --rm -T migra
 python3 tests/smoke/connectors.py
 docker exec "$node" kubectl -n demo-a delete deployment sample
 python3 tests/smoke/connectors.py --after-delete
+docker compose stop connector_worker
+python3 tests/smoke/connectors.py --revoke
+audit_counts=$(docker compose exec -T postgres sh -c \
+  'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At' <<'SQL'
+SELECT count(*) FILTER (WHERE operation = 'UPDATE_CONNECTOR'),
+       count(*) FILTER (WHERE operation = 'REVOKE_CONNECTOR'),
+       count(*) FILTER (WHERE actor_id IS NULL OR environment_id IS NULL
+                         OR request_id = '' OR metadata != '{}'::jsonb)
+FROM audit_logs
+WHERE operation IN ('UPDATE_CONNECTOR', 'REVOKE_CONNECTOR');
+SQL
+)
+[[ "$audit_counts" == '1|1|0' ]]
+echo 'TC-38: verified rotation and revocation audit rows contain only scoped metadata'

@@ -92,7 +92,7 @@ Playwright expects an isolated Compose stack with the synthetic `m1-admin@exampl
 
 ### CI before merge
 
-GitHub Actions runs on branch pushes and PRs targeting `main`. Require **Backend checks**, **Web checks**, **Compose smoke and browser tests**, and **Repository and image scans** in the `main` ruleset to enforce these gates. Compose CI uses disposable credentials and volumes, exercises fresh migrations and dependency recovery, and uploads Playwright results. The workflow uses read-only repository permissions, pinned actions and image digests, and performs no deployment.
+GitHub Actions runs on branch pushes and PRs targeting `main`. Require **Backend checks**, **Web checks**, **Compose smoke and browser tests**, **Connector provider checks**, and **Repository and image scans** in the `main` ruleset to enforce these gates. Compose CI uses disposable credentials and volumes, exercises fresh migrations and dependency recovery, and uploads Playwright results. The workflow uses read-only repository permissions, pinned actions and image digests, and performs no deployment.
 
 ## Documentation index
 

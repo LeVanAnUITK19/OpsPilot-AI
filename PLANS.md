@@ -6,7 +6,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 |---|---|---|---|
 | M0 | Foundation, Compose, CI, contracts | VERIFIED | Local checks and Compose smoke passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48752081273) passed all four jobs. |
 | M1 | Identity, project, environment, RBAC | VERIFIED | TC-01, TC-02 and TC-33 through TC-35 passed locally. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48759588424) passed all four jobs. |
-| M2 | Integrations, discovery, mappings | IN_PROGRESS | Implementation and contract checks in progress. Real provider verification is tracked below. |
+| M2 | Integrations, discovery, mappings | VERIFIED | E2E-02 passed against a disposable K3s, Prometheus and Loki stack. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48788787127) passed all five jobs. |
 | M3 | Incidents, alerts, dashboard | NOT_STARTED | — |
 | M4 | Agent, evidence, ChatOps | NOT_STARTED | — |
 | M5 | Approval, restart, verification, local Helm, R1 gates | NOT_STARTED | — |
@@ -78,7 +78,15 @@ Session tokens and the CSRF seed are stored as hashes. The session cookie is Htt
 - Migration `0003_connectors` adds the approved connector, credential, resource and mapping tables and the shared v2.0 job, idempotency and audit tables needed by M2. The OpenAPI and reference DDL remain the contract sources. Alertmanager ingest stays in M3.
 - The web uses generated contract types for environment-scoped Integrations and Resources pages. `tests/smoke/provider-stack.sh` provisions the three real local providers on a disposable Docker network and exercises configuration, TLS and authorization, discovery, rotation, freshness and mappings.
 
-### Verification
+### Verification on 2026-12-11
 
-- Local `uv run --locked ruff check . ../../tests/smoke`, `uv run --locked mypy src migrations tests`, `uv run --locked pytest -p no:cacheprovider` (13 tests) and `uv run --locked openapi-spec-validator ../../contracts/openapi.yaml` passed. The provider unit tests cover allowlist binding, DNS pinning, provider scope validation and selector quoting.
-- Local generated-client verification, ESLint, TypeScript and Vite build passed. The first provider stack build hit concurrent exports to the same API image tag. Compose now builds that image through the API service and reuses it for the migration and worker services. Full provider and hosted CI results are pending.
+- Local Ruff formatting and lint checks, `mypy src migrations tests` (34 source files), `pytest -p no:cacheprovider` (13 tests), and `openapi-spec-validator ../../contracts/openapi.yaml` passed. Unit tests cover allowlist binding, DNS pinning, provider scope validation and selector quoting.
+- `npm run generate:api -- --check`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` (3 tests), `npm run build`, `actionlint -color=false` and `git diff --check` passed locally.
+- `bash tests/smoke/provider-stack.sh` passed on GitHub Actions at `2b95035`. The fixture verified TLS rejection with a wrong CA and success with the pinned cluster CA, scoped authentication and telemetry, empty telemetry reported as degraded, Kubernetes discovery by UID, idempotency, cross-environment denial, confirmed mappings, scheduled health refresh, stale resources, credential rotation and revocation. The run also passed `docker compose run --rm migrate alembic check`, the migration downgrade and re-upgrade, Compose readiness recovery, M1 smoke, Playwright, dependency audits and Trivy. [Workflow run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48788787127)
+- Early runs exposed two failures. Compose now builds the API image once and reuses it for migration and worker processes. Migration `0003_connectors` now creates the canonical `jobs` table, and CI compares the migrated database with the SQLAlchemy models.
+
+### Security and scope
+
+Operator-managed policy is required for private provider access. Kubernetes uses a namespaced service account with list-only permissions in the test fixture. Prometheus checks the fixed `up` metric and Loki checks series labels through the policy-bound tenant. Resource health is Unknown when no health signal is implemented or available. Provider verification was performed in isolated test infrastructure. A production cluster and external telemetry endpoints were outside this verification.
+
+The branch remains available for review before merge. M3 covers Alertmanager ingestion, incident lifecycle and the dashboard.
