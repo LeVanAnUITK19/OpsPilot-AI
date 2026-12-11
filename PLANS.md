@@ -4,7 +4,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 
 | Milestone | Scope | State | Evidence |
 |---|---|---|---|
-| M0 | Foundation, Compose, CI, contracts | IN_PROGRESS | Local lint, types, unit tests, OpenAPI and dependency audits passed. Runtime checks in progress. |
+| M0 | Foundation, Compose, CI, contracts | VERIFIED | Local checks and Compose smoke passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48752081273) passed all four jobs. |
 | M1 | Identity, project, environment, RBAC | NOT_STARTED | — |
 | M2 | Integrations, discovery, mappings | NOT_STARTED | — |
 | M3 | Incidents, alerts, dashboard | NOT_STARTED | — |
@@ -32,16 +32,19 @@ M0 follows the foundation gates in `docs/12_IMPLEMENTATION.md` and the health po
 
 ### Verification on 2026-12-11
 
-- `uv run --locked ruff format --check .`, `uv run --locked ruff check .`, and `uv run --locked mypy src migrations tests` passed. Mypy checked 10 source files.
+- `uv run --locked ruff format --check . ../../tests/smoke`, `uv run --locked ruff check . ../../tests/smoke`, and `uv run --locked mypy src migrations tests` passed. Ruff checked formatting of 11 files and mypy checked 10 source files.
 - `uv run --locked pytest -p no:cacheprovider` passed 6 tests, including PostgreSQL failure, Redis failure, timeout and missing Redis acknowledgement.
 - `uv run --locked openapi-spec-validator ../../contracts/openapi.yaml` passed. Offline `uv run --locked alembic upgrade head --sql` and `uv run --locked alembic downgrade 0001_foundation:base --sql` emitted the expected version table, insert and delete SQL.
 - `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` (3 tests) and `npm run build` passed on portable Node 22.22.2.
 - `actionlint -color=false` and `docker compose -f deploy/compose/compose.yml config --quiet` passed.
 - `uv run --locked pip-audit --disable-pip --no-deps --require-hashes -r <exported-lockfile>` reported no known vulnerabilities. `npm audit --audit-level=high` found zero vulnerabilities.
-- GitHub Actions run `48748971913` passed Backend and Web. Compose started and verified the migration head, then stopped at a syntax error in the smoke script. The repository scan completed and the image scan blocked the old Nginx image on critical findings. Removed the syntax error, added the smoke script to the Ruff checks and switched to upstream Nginx Unprivileged `1.30.9-alpine-slim` pinned by digest. Full verification of the corrected commit is pending.
+- In local Docker Compose project `opspilot-m0-verify`, `docker compose build --pull api web postgres` passed. `docker compose run --rm migrate`, `docker compose run --rm migrate alembic current --check-heads`, and `docker compose run --rm migrate alembic downgrade base` passed on a fresh PostgreSQL database. `docker compose up --no-build --wait --wait-timeout 90` reapplied `0001_foundation` and brought the stack up healthy.
+- `python3 tests/smoke/health.py --base-url http://127.0.0.1:18080` returned HTTP 200 from both endpoints. For each of Redis and PostgreSQL, `docker compose stop <service>` followed by the smoke command with `--unavailable` returned live 200 and ready 503. `docker compose up -d --wait <service>` and the stack wait restored both endpoints to 200. `docker compose down --volumes --remove-orphans` removed the disposable project's containers, volumes and networks.
+- GitHub Actions passed Backend checks, Web checks, Compose smoke and browser tests, and Repository and image scans on commit `2f6db6b`. `npm run test:e2e` passed 2 Playwright tests on GitHub. Desktop and mobile screenshots are in the browser results artifact. The Windows browser repeat lost access to the WSL test port between sessions, so the browser acceptance evidence comes from the runner. The local Trivy filesystem scan timed out on the mounted Windows checkout. The hosted Trivy job passed its secret scan, critical misconfiguration scan and critical vulnerability scan of all four runtime images. [Workflow run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48752081273)
+- The first CI run exposed a syntax error in the smoke script and critical findings in the old Nginx image. Follow-up checks found a mobile keyboard focus issue and critical findings in the original PostgreSQL image. The smoke script now has lint coverage. The mobile drawer restores focus when dismissed and focuses the destination when navigating. The web uses upstream Nginx Unprivileged `1.30.9-alpine-slim`. PostgreSQL uses pinned Alpine `su-exec` for the stock entrypoint's user switch and removes the bundled `gosu` binary from the final filesystem.
 
 ### Security and next milestone
 
-The web port binds to localhost. PostgreSQL and Redis stay on the private data network. The app containers use unprivileged users and the web and API filesystems are read-only. The health API omits dependency details and returns a request ID. The workflow uses read-only GitHub permissions, pinned actions and images, and dedicated disposable local credentials. Redis uses the isolated local network without application-level authentication during M0. No cloud resources are provisioned.
+The web port binds to localhost. PostgreSQL and Redis stay on the private data network. The app containers use unprivileged users and the web and API filesystems are read-only. The health API omits dependency details and returns a request ID. The workflow uses read-only GitHub permissions, pinned actions and images, and dedicated disposable local credentials. M0 shares the local database role between API and Alembic. Redis uses the isolated local network without application-level authentication. GitHub Actions is configured for PRs to `main`. The `main` ruleset does not currently require the four jobs. No cloud resources are provisioned.
 
 Next milestone is M1, covering identity, sessions, workspace/project/environment CRUD and scoped RBAC.
