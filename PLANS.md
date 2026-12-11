@@ -38,7 +38,7 @@ M0 follows the foundation gates in `docs/12_IMPLEMENTATION.md` and the health po
 - `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` (3 tests) and `npm run build` passed on portable Node 22.22.2.
 - `actionlint -color=false` and `docker compose -f deploy/compose/compose.yml config --quiet` passed.
 - `uv run --locked pip-audit --disable-pip --no-deps --require-hashes -r <exported-lockfile>` reported no known vulnerabilities. `npm audit --audit-level=high` found zero vulnerabilities.
-- Real Compose startup, PostgreSQL migration integration, recovery, browser tests, Trivy scans and hosted CI results are pending.
+- GitHub Actions run `48748971913` passed Backend and Web. Compose started and verified the migration head, then stopped at a syntax error in the smoke script. The repository scan completed and the image scan blocked the old Nginx image on critical findings. Removed the syntax error, added the smoke script to the Ruff checks and switched to upstream Nginx Unprivileged `1.30.9-alpine-slim` pinned by digest. Full verification of the corrected commit is pending.
 
 ### Security and next milestone
 

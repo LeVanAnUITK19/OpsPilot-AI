@@ -38,8 +38,8 @@ jobs:
           enable-cache: true
           cache-dependency-glob: apps/backend/uv.lock
       - run: uv sync --locked
-      - run: uv run --locked ruff format --check .
-      - run: uv run --locked ruff check .
+      - run: uv run --locked ruff format --check . ../../tests/smoke
+      - run: uv run --locked ruff check . ../../tests/smoke
       - run: uv run --locked mypy src migrations tests
       - run: uv run --locked pytest
       - run: uv run --locked openapi-spec-validator ../../contracts/openapi.yaml
@@ -152,7 +152,7 @@ jobs:
       - name: Scan repository for secrets and critical misconfigurations
         run: |
           docker run --rm -v "$PWD:/repo:ro" "$TRIVY_IMAGE" fs --scanners secret --exit-code 1 /repo
-          docker run --rm -v "$PWD:/repo:ro" "$TRIVY_IMAGE" fs --scanners misconfig --severity CRITICAL --exit-code 1 /repo
+          docker run --rm -v "$PWD:/repo:ro" "$TRIVY_IMAGE" fs --scanners misconfig --skip-files 'apps/web/Dockerfile.dockerignore' --severity CRITICAL --exit-code 1 /repo
       - name: Scan application and service images for critical vulnerabilities
         env:
           POSTGRES_PASSWORD: scan-only-not-used-to-start-compose

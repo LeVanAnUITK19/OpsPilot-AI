@@ -49,8 +49,8 @@ Use Python 3.13 and `uv` for the backend. Use the Node version in `apps/web/.nod
 ```sh
 # apps/backend
 uv sync --locked
-uv run --locked ruff format --check .
-uv run --locked ruff check .
+uv run --locked ruff format --check . ../../tests/smoke
+uv run --locked ruff check . ../../tests/smoke
 uv run --locked mypy src migrations tests
 uv run --locked pytest
 uv run --locked openapi-spec-validator ../../contracts/openapi.yaml

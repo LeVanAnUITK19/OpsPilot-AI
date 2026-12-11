@@ -13,8 +13,8 @@ smoke:
 
 check-backend:
 	cd apps/backend && uv sync --locked
-	cd apps/backend && uv run --locked ruff format --check .
-	cd apps/backend && uv run --locked ruff check .
+	cd apps/backend && uv run --locked ruff format --check . ../../tests/smoke
+	cd apps/backend && uv run --locked ruff check . ../../tests/smoke
 	cd apps/backend && uv run --locked mypy src migrations tests
 	cd apps/backend && uv run --locked pytest
 

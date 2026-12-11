@@ -6,7 +6,7 @@ COPY apps/web/ ./
 COPY assets/brand/ /repo/assets/brand/
 RUN npm run build
 
-FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+FROM nginx/nginx-unprivileged:1.30.9-alpine-slim@sha256:169b069632fc542f6cee7a4bc7df2c50c27364faa26df14a0fbff44ea2092607
 COPY deploy/compose/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /repo/apps/web/dist/ /usr/share/nginx/html/
 USER 101:101
