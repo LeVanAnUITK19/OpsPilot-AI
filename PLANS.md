@@ -7,7 +7,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M0 | Foundation, Compose, CI, contracts | VERIFIED | Local checks and Compose smoke passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48752081273) passed all four jobs. |
 | M1 | Identity, project, environment, RBAC | VERIFIED | TC-01, TC-02 and TC-33 through TC-35 passed locally. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48759588424) passed all four jobs. |
 | M2 | Integrations, discovery, mappings | VERIFIED | E2E-02 passed against a disposable K3s, Prometheus and Loki stack. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48788787127) passed all five jobs. |
-| M3 | Incidents, alerts, dashboard | NOT_STARTED | — |
+| M3 | Incidents, alerts, dashboard | VERIFIED | Local Alertmanager and broker-outage integration passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48794613126) passed all five jobs, including the live provider dashboard and Playwright. |
 | M4 | Agent, evidence, ChatOps | NOT_STARTED | — |
 | M5 | Approval, restart, verification, local Helm, R1 gates | NOT_STARTED | — |
 | M6 | Cache/CDN analytics | NOT_STARTED | — |
@@ -90,3 +90,23 @@ Session tokens and the CSRF seed are stored as hashes. The session cookie is Htt
 Operator-managed policy is required for private provider access. Kubernetes uses a namespaced service account with list-only permissions in the test fixture. Prometheus checks the fixed `up` metric and Loki checks series labels through the policy-bound tenant. Resource health is Unknown when no health signal is implemented or available. Provider verification was performed in isolated test infrastructure. A production cluster and external telemetry endpoints were outside this verification.
 
 The branch remains available for review before merge. M3 covers Alertmanager ingestion, incident lifecycle and the dashboard.
+
+## M3 Alertmanager, incident lifecycle and dashboard
+
+**Branch** `feature/alert-ingestion`, stacked on verified M2 at `83ca612` because M0–M2 are still outside `main`.
+
+- FR-06 / FR-07. The webhook and connector modules validate scoped bearer credentials, permitted namespaces and bounded alert batches. A PostgreSQL transaction commits episodes, incidents, timeline events, relay jobs and outbox rows before returning HTTP 202. A separate relay retries delivery to Redis and revalidates scope. Alert resolution records timeline evidence and leaves incident closure to the operator.
+- FR-08 / FR-09 / FR-23 / FR-25. The incident module and UI support scoped creation with idempotency, filtered paging, details and timeline, versioned edits and closure, and read-only Admin audit. The audit and timeline omit bearer tokens, raw webhook annotations and raw labels.
+- FR-05. The Overview API and UI report scoped inventory health and incidents. The Prometheus reader requires verified, unambiguous mappings and uses bounded queries with an optional fixed recording-rule profile for CPU, memory, error rate and latency. Missing and stale values remain distinct from zero.
+- Migration `0004_incidents` adds `incidents`, `alerts`, `incident_events`, `outbox_events` and their indexes from the reference schema. The upgrade can be verified against the ORM with `alembic check`. A downgrade removes M3 histories and queued events, so use it only with disposable data or an approved recovery plan.
+
+### Verification on 2026-12-11
+
+- `bash tests/smoke/incident-stack.sh` passed locally in WSL after aligning the timeline ORM foreign key with the migration. A real Alertmanager forwarded a synthetic alert. Duplicate/concurrent delivery, wrong credentials, stale events, resolved-first delivery, role denial, idempotency, closure and audit passed. PostgreSQL accepted a webhook with Redis stopped, and the relay published the pending event after Redis recovered.
+- `ruff format --check . ../../tests/smoke`, `ruff check . ../../tests/smoke`, `mypy src migrations tests` (44 source files), `pytest -p no:cacheprovider` (13 tests) and `openapi-spec-validator ../../contracts/openapi.yaml` passed locally. The frontend passed `npm run generate:api -- --check`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` (3 tests) and `npm run build`. `actionlint -color=false` and `git diff --check` passed.
+- On implementation commit `d2591a7`, hosted CI passed PostgreSQL upgrade, downgrade and metadata checks, dependency recovery, incident smoke, `npm run test:e2e` (4 Playwright tests), provider regression, dependency audits and Trivy. The provider job verified real Prometheus up/down samples and an instrumented memory value while an absent latency series remained null. The incident browser flow covered opening an incident, seeing it on the dashboard, closing it and finding the audit entry. [Workflow run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48794613126)
+- A local repeat exposed an intermittent timeline ordering failure. Event timestamps now advance under the incident row lock, including when the runtime clock repeats or moves backward. The isolated smoke passed again after the ordering change.
+
+### Scope
+
+The test receivers and data sources run on private disposable networks. Recordings and sample values depend on the scope's real instrumentation. Exhausted relay retries leave a durable `DEAD` row and a failed job in PostgreSQL. M4 supplies investigation triggers and consumers for the relay events.

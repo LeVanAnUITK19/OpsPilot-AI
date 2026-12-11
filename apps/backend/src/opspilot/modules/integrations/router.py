@@ -8,6 +8,7 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 
+from opspilot.connectors.alertmanager import CAPABILITY, check_receiver, validate_reference
 from opspilot.connectors.providers import CAPABILITIES, SAFE_LABEL, collect_series
 from opspilot.connectors.transport import ConnectorError, Policy, reader
 from opspilot.core.errors import ApiError, check_unique, not_found
@@ -25,6 +26,7 @@ from opspilot.modules.integrations.models import (
     Resource,
 )
 from opspilot.modules.integrations.schemas import (
+    AlertmanagerConfig,
     ConnectionCheck,
     Create,
     IntegrationView,
@@ -90,19 +92,24 @@ async def create(
     payload: Create, actor: MutationActor, db: Db, policy: ConnectorPolicy, request: Request
 ) -> IntegrationView:
     scope = await scoped(db, actor.user.id, payload.environment_id, write=True)
-    if payload.kind not in CAPABILITIES:
+    if payload.kind not in CAPABILITIES and payload.kind != "ALERTMANAGER":
         raise ApiError(
             422, "UNSUPPORTED_CAPABILITY", "This connector is outside the current scope."
         )
+    endpoint = payload.endpoint
+    config = payload.config
     try:
-        target = policy.select(
-            payload.environment_id,
-            payload.kind,
-            payload.endpoint,
-            payload.config,
-            payload.secret_ref,
-        )
-        policy.headers(target, payload.secret_ref)
+        if payload.kind == "ALERTMANAGER":
+            config = AlertmanagerConfig.model_validate(config.model_dump())
+            await validate_reference(db, policy, scope.environment_id, endpoint, payload.secret_ref)
+        else:
+            if isinstance(config, AlertmanagerConfig):
+                raise ConnectorError("policy", "INVALID_CONNECTOR_CONFIG")
+            target = policy.select(
+                scope.environment_id, payload.kind, endpoint, config, payload.secret_ref
+            )
+            policy.headers(target, payload.secret_ref)
+            endpoint = target.origin
     except ConnectorError as error:
         raise configuration_error(error) from error
 
@@ -110,8 +117,8 @@ async def create(
         environment_id=scope.environment_id,
         kind=payload.kind,
         name=payload.name,
-        endpoint=target.origin,
-        config=payload.config.model_dump(),
+        endpoint=endpoint,
+        config=config.model_dump(),
     )
     db.add(integration)
     try:
@@ -154,12 +161,51 @@ async def configure(
     previous_ref = await active_reference(db, integration)
     reference = payload.secret_ref if "secret_ref" in payload.model_fields_set else previous_ref
     endpoint = payload.endpoint if "endpoint" in payload.model_fields_set else integration.endpoint
-    config = payload.config or target_config(integration)
+    if integration.kind == "ALERTMANAGER":
+        config = AlertmanagerConfig.model_validate(
+            payload.config.model_dump() if payload.config is not None else integration.config
+        )
+        try:
+            await validate_reference(db, policy, scope.environment_id, endpoint, reference, id)
+        except ConnectorError as error:
+            raise configuration_error(error) from error
+        integration.config = config.model_dump()
+        integration.state = "PENDING"
+        integration.capabilities = []
+        integration.checked_at = None
+        integration.health_error = "AWAITING_WEBHOOK"
+        integration.version += 1
+        if previous_ref != reference:
+            await retire_credentials(db, integration)
+            db.add(
+                Credential(
+                    environment_id=scope.environment_id,
+                    integration_id=id,
+                    secret_ref=reference,
+                    version=integration.version,
+                )
+            )
+        audit(
+            db,
+            scope,
+            actor.user.id,
+            "UPDATE_CONNECTOR",
+            "integration",
+            id,
+            request.state.request_id,
+        )
+        return IntegrationView.model_validate(integration)
+
+    outbound_config = payload.config or target_config(integration)
+    if isinstance(outbound_config, AlertmanagerConfig):
+        raise ApiError(422, "INVALID_CONNECTOR_CONFIG", "Use the connector's supported fields.")
     try:
-        target = policy.select(scope.environment_id, integration.kind, endpoint, config, reference)
+        target = policy.select(
+            scope.environment_id, integration.kind, endpoint, outbound_config, reference
+        )
     except ConnectorError as error:
         raise configuration_error(error) from error
-    integration.endpoint, integration.config = target.origin, config.model_dump()
+    integration.endpoint, integration.config = target.origin, outbound_config.model_dump()
     check, problem = await check_connector(policy, integration, reference)
     if not check.capabilities:
         raise ApiError(
@@ -191,10 +237,16 @@ async def test_connection(
 ) -> ConnectionCheck:
     integration, scope = await connector_admin(db, actor.user.id, id)
     require_version(integration, integration.version)
-    check, problem = await check_connector(
-        policy, integration, await active_reference(db, integration)
-    )
-    apply_probe(integration, check, problem)
+    reference = await active_reference(db, integration)
+    if integration.kind == "ALERTMANAGER":
+        check, problem = check_receiver(
+            policy, scope.environment_id, reference, CAPABILITY in integration.capabilities
+        )
+        if check.state != "CONNECTED":
+            apply_probe(integration, check, problem)
+    else:
+        check, problem = await check_connector(policy, integration, reference)
+        apply_probe(integration, check, problem)
     audit(
         db,
         scope,

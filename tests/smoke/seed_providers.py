@@ -10,7 +10,10 @@ def main() -> None:
         try:
             with urlopen("http://m2-loki:3100/ready", timeout=2):
                 pass
-            with urlopen("http://m2-prometheus:9090/api/v1/query?query=up", timeout=2) as response:
+            with urlopen(
+                "http://m2-prometheus:9090/api/v1/query?query=opspilot_service_memory_bytes",
+                timeout=2,
+            ) as response:
                 if json.load(response)["data"]["result"]:
                     break
         except OSError:

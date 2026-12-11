@@ -2,6 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Failure } from '../components/ui/RequestFeedback';
 import { Login } from '../features/auth/Login';
+import { Audit } from '../features/incidents/Audit';
+import { IncidentDetail, Incidents } from '../features/incidents/Incidents';
 import { Integrations } from '../features/integrations/Integrations';
 import { Resources } from '../features/integrations/Resources';
 import { Overview } from '../features/overview/Overview';
@@ -10,6 +12,7 @@ import { Team } from '../features/tenancy/Team';
 import {
   api,
   csrf,
+  membership,
   RequestError,
   unwrap,
   type Session,
@@ -41,8 +44,50 @@ function SignedIn({ session }: { session: Session }) {
   });
 
   const path = window.location.pathname;
+  const incidentId = /^\/incidents\/([0-9a-f-]{36})$/i.exec(path)?.[1];
+  const role = membership(session.user, scope.workspaceId)?.role;
   let content;
   switch (path) {
+    case '/audit':
+      content = scope.admin ? (
+        <Audit
+          key={scope.workspaceId}
+          workspaceId={scope.workspaceId}
+          session={session}
+          timezone={timezone}
+        />
+      ) : (
+        <div className="panel">
+          <h1>Audit</h1>
+          <p>Administrator access is required.</p>
+        </div>
+      );
+      break;
+    case '/incidents':
+    case incidentId ? path : undefined: {
+      const environment = scope.environment;
+      if (!environment) {
+        content = (
+          <div className="panel">
+            <h1>Incidents</h1>
+            <p>Select an environment in the top bar.</p>
+          </div>
+        );
+        break;
+      }
+      const props = {
+        environment,
+        session,
+        timezone,
+        canWrite: Boolean(role && role !== 'VIEWER'),
+      };
+      content = incidentId ? (
+        <IncidentDetail key={environment.id} id={incidentId} {...props} />
+      ) : (
+        <Incidents key={environment.id} {...props} />
+      );
+      break;
+    }
     case '/integrations':
     case '/integrations/new':
     case '/resources': {
@@ -101,6 +146,7 @@ function SignedIn({ session }: { session: Session }) {
       content = (
         <Overview
           environment={scope.environment}
+          userId={session.user.id}
           timezone={timezone}
           onTimezoneChange={(value) => {
             setTimezone(value);

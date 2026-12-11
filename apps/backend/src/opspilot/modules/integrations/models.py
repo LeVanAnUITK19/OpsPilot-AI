@@ -114,6 +114,9 @@ class Audit(CreatedRecord, Base):
     )
 
 
+Index("idx_audit_logs_query", Audit.workspace_id, Audit.created_at.desc())
+
+
 class Idempotency(CreatedRecord, Base):
     __tablename__ = "idempotency_records"
     __table_args__ = (UniqueConstraint("actor_id", "scope_key", "route", "key"),)

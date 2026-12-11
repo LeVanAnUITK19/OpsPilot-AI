@@ -1,0 +1,5 @@
+groups:
+  - name: dashboard-fixture
+    rules:
+      - record: opspilot_service_memory_bytes
+        expr: process_resident_memory_bytes{namespace="demo-a",service="sample"}

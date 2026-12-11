@@ -1,0 +1,12 @@
+services:
+  api:
+    environment:
+      CONNECTOR_SECRETS_DIR: /fixtures
+    volumes:
+      - ${OPSPILOT_M3_FIXTURES:?Set the disposable fixture directory}/secrets:/fixtures:ro
+  alertmanager:
+    image: prom/alertmanager:v0.32.0@sha256:58e117eabccebbff04e6643a3432d6315a2cc3a8c24ab5849bc628886bf08857
+    command: ['--config.file=/receiver/alertmanager.yml', '--storage.path=/alertmanager', '--cluster.listen-address=']
+    volumes:
+      - ${OPSPILOT_M3_FIXTURES:?Set the disposable fixture directory}/receiver:/receiver:ro
+    networks: [edge]

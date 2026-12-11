@@ -176,6 +176,7 @@ async def refresh(engine: AsyncEngine, policy: Policy, interval: int) -> bool:
             .join(Project, Project.id == Environment.project_id)
             .where(
                 Integration.state != "REVOKED",
+                Integration.kind != "ALERTMANAGER",
                 Environment.archived.is_(False),
                 Project.archived.is_(False),
                 or_(Integration.checked_at.is_(None), Integration.checked_at < cutoff),

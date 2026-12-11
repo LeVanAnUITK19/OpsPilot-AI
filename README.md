@@ -63,6 +63,18 @@ Open **Integrations** to register the approved endpoint, run **Test connection**
 
 Run `bash tests/smoke/provider-stack.sh` on a disposable Linux amd64 Docker host to provision an isolated K3s cluster, Prometheus and Loki, run the provider checks, and remove the test stack. This command needs unused local ports 16443 and 18082.
 
+### Receive Alertmanager alerts
+
+Generate a separate random bearer token for each receiver and provision it out of band. In the API's read-only `CONNECTOR_SECRETS_DIR`, put the token under `alertmanager/<environment-id>/<name>`. In **Add integration**, select **ALERTMANAGER**, set the allowed namespaces and enter `local-vault://alertmanager/<environment-id>/<name>`. Approved alert names can appear as incident titles. Other alert names appear as **Alertmanager alert**. Annotations and source URLs are discarded.
+
+Use the receiver URL shown in **Integrations** with the Alertmanager webhook configuration. Set `http_config.authorization.credentials_file` to the separately provisioned token file on Alertmanager, enable `send_resolved`, and keep batches within 32 alerts and 256 KiB. Use verified HTTPS on the authorized private route. A successful webhook delivery marks the receiver Connected. To rotate, provision a new reference, update the connector and then update Alertmanager. The current receiver URL stays the same. [Alertmanager webhook configuration](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config)
+
+A firing episode opens an incident. A resolved notification updates its timeline while the operator retains control of closure. **Incidents** supports manual creation, filtering, versioned edits and disposition-based closure. **Audit** is read-only and requires an administrator.
+
+**Overview** reads fresh Kubernetes Service inventory and verified Prometheus mappings. Scrape health uses `up`. To show application metrics, publish one recording-rule series per mapped `namespace` and `service` for each available signal: `opspilot_service_cpu_cores`, `opspilot_service_memory_bytes`, `opspilot_service_http_error_ratio` and `opspilot_service_http_p95_seconds`. The dashboard checks up to 12 unambiguous mappings, reads a five-minute window and marks samples older than two minutes stale. Missing or ambiguous readings have no numeric value.
+
+Run `bash tests/smoke/incident-stack.sh` on an isolated Docker host with port 18084 available. It verifies real Alertmanager delivery, authentication, incident history, and recovery from a Redis outage, then removes the disposable database and containers.
+
 ### Development checks
 
 Use Python 3.13 and `uv` for the backend. Use the Node version in `apps/web/.node-version` for the frontend. `make check-backend` and `make check-web` run the local gates. On Windows without Make, run the individual commands from the appropriate app directory.

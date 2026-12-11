@@ -26,6 +26,12 @@ const routes = [
   '/resources/{id}/health',
   '/service-mappings',
   '/jobs/{id}',
+  '/dashboard',
+  '/incidents',
+  '/incidents/{id}',
+  '/incidents/{id}/timeline',
+  '/incidents/{id}/close',
+  '/admin/audit-logs',
 ];
 const paths = Object.fromEntries(
   routes.map((route) => [route, spec.paths[route]]),
