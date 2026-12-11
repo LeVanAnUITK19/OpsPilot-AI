@@ -6,7 +6,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 |---|---|---|---|
 | M0 | Foundation, Compose, CI, contracts | VERIFIED | Local checks and Compose smoke passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48752081273) passed all four jobs. |
 | M1 | Identity, project, environment, RBAC | VERIFIED | TC-01, TC-02 and TC-33 through TC-35 passed locally. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48759588424) passed all four jobs. |
-| M2 | Integrations, discovery, mappings | NOT_STARTED | — |
+| M2 | Integrations, discovery, mappings | VERIFIED | E2E-02 passed against a disposable K3s, Prometheus and Loki stack. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48788787127) passed all five jobs. |
 | M3 | Incidents, alerts, dashboard | NOT_STARTED | — |
 | M4 | Agent, evidence, ChatOps | NOT_STARTED | — |
 | M5 | Approval, restart, verification, local Helm, R1 gates | NOT_STARTED | — |
@@ -68,3 +68,25 @@ Next milestone is M1, covering identity, sessions, workspace/project/environment
 ### Security and scope
 
 Session tokens and the CSRF seed are stored as hashes. The session cookie is HttpOnly and SameSite=Lax, with Secure on HTTPS. Redis counts sign-in attempts. PostgreSQL remains authoritative for session revocation, membership and grants. The API rechecks workspace scope and role on each protected request. M1 exposes the v2.0 project/environment list and create routes and handles production as a read-only operational stage. Account and tenancy tables would be removed by a downgrade below `0002_identity`.
+
+## M2 Connector registry, discovery and mapping
+
+**Branch** `feature/connector-registry`, stacked on verified M1 at `9b71b0f` because the foundation branches have yet to merge to `main`.
+
+- FR-03 / FR-36 / FR-38 / FR-39. Read-only provider adapters, policy-bound configuration, separate connection checks, rotate-after-verification and revoke, audit metadata and periodic checks. Credential references stay server-side. The worker uses exact private origin/CIDR approval, validates all resolved addresses, pins the connection, checks TLS, and rejects redirects. HTTP requires explicit local approval and carries no bearer credential.
+- FR-04 / FR-31 / FR-37. PostgreSQL-backed discovery jobs bind the environment, actor and connector version and deduplicate `Idempotency-Key`. Kubernetes inventory uses UID and namespaced pages. A completed discovery can mark missing resources stale and invalidate their mappings. Prometheus and Loki mappings use exact selectors and require observed matching series for verification.
+- Migration `0003_connectors` adds the approved connector, credential, resource and mapping tables and the shared v2.0 job, idempotency and audit tables needed by M2. The OpenAPI and reference DDL remain the contract sources. Alertmanager ingest stays in M3.
+- The web uses generated contract types for environment-scoped Integrations and Resources pages. `tests/smoke/provider-stack.sh` provisions the three real local providers on a disposable Docker network and exercises configuration, TLS and authorization, discovery, rotation, freshness and mappings.
+
+### Verification on 2026-12-11
+
+- Local Ruff formatting and lint checks, `mypy src migrations tests` (34 source files), `pytest -p no:cacheprovider` (13 tests), and `openapi-spec-validator ../../contracts/openapi.yaml` passed. Unit tests cover allowlist binding, DNS pinning, provider scope validation and selector quoting.
+- `npm run generate:api -- --check`, `npm run format:check`, `npm run lint`, `npm run typecheck`, `npm test` (3 tests), `npm run build`, `actionlint -color=false` and `git diff --check` passed locally.
+- `bash tests/smoke/provider-stack.sh` passed on GitHub Actions at `2b95035`. The fixture verified TLS rejection with a wrong CA and success with the pinned cluster CA, scoped authentication and telemetry, empty telemetry reported as degraded, Kubernetes discovery by UID, idempotency, cross-environment denial, confirmed mappings, scheduled health refresh, stale resources, credential rotation and revocation. The run also passed `docker compose run --rm migrate alembic check`, the migration downgrade and re-upgrade, Compose readiness recovery, M1 smoke, Playwright, dependency audits and Trivy. [Workflow run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48788787127)
+- Early runs exposed two failures. Compose now builds the API image once and reuses it for migration and worker processes. Migration `0003_connectors` now creates the canonical `jobs` table, and CI compares the migrated database with the SQLAlchemy models.
+
+### Security and scope
+
+Operator-managed policy is required for private provider access. Kubernetes uses a namespaced service account with list-only permissions in the test fixture. Prometheus checks the fixed `up` metric and Loki checks series labels through the policy-bound tenant. Resource health is Unknown when no health signal is implemented or available. Provider verification was performed in isolated test infrastructure. A production cluster and external telemetry endpoints were outside this verification.
+
+The branch remains available for review before merge. M3 covers Alertmanager ingestion, incident lifecycle and the dashboard.

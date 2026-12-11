@@ -2,6 +2,8 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Failure } from '../components/ui/RequestFeedback';
 import { Login } from '../features/auth/Login';
+import { Integrations } from '../features/integrations/Integrations';
+import { Resources } from '../features/integrations/Resources';
 import { Overview } from '../features/overview/Overview';
 import { Projects } from '../features/tenancy/Projects';
 import { Team } from '../features/tenancy/Team';
@@ -41,6 +43,35 @@ function SignedIn({ session }: { session: Session }) {
   const path = window.location.pathname;
   let content;
   switch (path) {
+    case '/integrations':
+    case '/integrations/new':
+    case '/resources': {
+      const environment = scope.environment;
+      content = !environment ? (
+        <div className="panel">
+          <h1>{path === '/resources' ? 'Resources' : 'Integrations'}</h1>
+          <p>Select an environment in the top bar.</p>
+        </div>
+      ) : path === '/resources' ? (
+        <Resources
+          key={environment.id}
+          environment={environment}
+          session={session}
+          admin={scope.admin}
+          timezone={timezone}
+        />
+      ) : (
+        <Integrations
+          key={environment.id}
+          environment={environment}
+          session={session}
+          admin={scope.admin}
+          timezone={timezone}
+          create={path === '/integrations/new'}
+        />
+      );
+      break;
+    }
     case '/projects':
     case '/environments':
     case '/onboarding':

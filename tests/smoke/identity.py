@@ -33,8 +33,11 @@ class Client:
         origin: str | None = ORIGIN,
         csrf: str | None = None,
         code: str | None = None,
+        idempotency_key: str | None = None,
     ) -> dict[str, Any]:
         headers = {}
+        if idempotency_key is not None:
+            headers["Idempotency-Key"] = idempotency_key
         if method != "GET":
             if origin is not None:
                 headers["Origin"] = origin

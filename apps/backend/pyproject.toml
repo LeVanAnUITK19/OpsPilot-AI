@@ -3,6 +3,7 @@ name = "opspilot"
 version = "0.1.0"
 requires-python = ">=3.13,<3.14"
 dependencies = [
+    "aiohttp==3.14.5",
     "alembic==1.20.1",
     "argon2-cffi==25.1.0",
     "email-validator==2.4.0",

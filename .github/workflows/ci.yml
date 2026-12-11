@@ -105,6 +105,7 @@ jobs:
           docker compose up -d --wait postgres redis
           docker compose run --rm migrate
           docker compose run --rm migrate alembic current --check-heads
+          docker compose run --rm migrate alembic check
           docker compose run --rm migrate alembic downgrade 0001_foundation
           docker compose run --rm migrate
           docker compose run --rm migrate alembic downgrade base
@@ -150,6 +151,16 @@ jobs:
           docker compose down --volumes --remove-orphans
           test -z "$(docker ps -aq --filter label=com.docker.compose.project=opspilot-ci)"
           test -z "$(docker volume ls -q --filter label=com.docker.compose.project=opspilot-ci)"
+
+  providers:
+    name: Connector provider checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tests/smoke/provider-stack.sh
 
   security:
     name: Repository and image scans

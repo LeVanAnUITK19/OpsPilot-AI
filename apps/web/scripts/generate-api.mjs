@@ -17,6 +17,15 @@ const routes = [
   '/admin/users',
   '/admin/users/{id}',
   '/admin/environment-grants',
+  '/integrations',
+  '/integrations/{id}',
+  '/integrations/{id}/test',
+  '/integrations/{id}/discover',
+  '/integrations/{id}/revoke',
+  '/resources',
+  '/resources/{id}/health',
+  '/service-mappings',
+  '/jobs/{id}',
 ];
 const paths = Object.fromEntries(
   routes.map((route) => [route, spec.paths[route]]),

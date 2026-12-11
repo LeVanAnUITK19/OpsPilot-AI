@@ -431,6 +431,12 @@ input[type='checkbox'] {
   font-size: 12px;
 }
 
+.connector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .grant-editor {
   border-top: 1px solid var(--border);
   padding-top: 12px;

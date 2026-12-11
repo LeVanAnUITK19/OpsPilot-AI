@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-a
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: opspilot-reader
+  namespace: demo-a
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: opspilot-discovery
+  namespace: demo-a
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [list]
+  - apiGroups: ['']
+    resources: [pods, services]
+    verbs: [list]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: opspilot-discovery
+  namespace: demo-a
+subjects:
+  - kind: ServiceAccount
+    name: opspilot-reader
+roleRef:
+  kind: Role
+  name: opspilot-discovery
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sample
+  namespace: demo-a
+  labels:
+    app: sample
+spec:
+  replicas: 0
+  selector:
+    matchLabels:
+      app: sample
+  template:
+    metadata:
+      labels:
+        app: sample
+    spec:
+      containers:
+        - name: sample
+          image: registry.k8s.io/pause:3.10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sample
+  namespace: demo-a
+spec:
+  selector:
+    app: sample
+  ports:
+    - port: 80
+      targetPort: 8080
