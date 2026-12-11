@@ -59,7 +59,11 @@ def make_proposal(proposer: Client, incident: str, payload: dict[str, object]) -
 
 
 def decision(
-    client: Client, row: dict[str, Any], choice: str, code: int = 200, error: str | None = None
+    client: Client,
+    row: dict[str, Any],
+    choice: str,
+    code: int = 200,
+    error: str | None = None,
 ) -> dict[str, Any]:
     return client.request(
         f"/actions/{row['id']}/decision",
@@ -145,7 +149,12 @@ def prepare(admin: Client) -> None:
         "verification_profile": "WORKLOAD_READINESS",
     }
     proposer.request(
-        path, 403, method="POST", body=body, idempotency_key=uuid4().hex, code="POLICY_DENIED"
+        path,
+        403,
+        method="POST",
+        body=body,
+        idempotency_key=uuid4().hex,
+        code="POLICY_DENIED",
     )
     policy = {
         "environment_id": env,
@@ -246,7 +255,10 @@ def confirm(admin: Client) -> None:
     )
 
     second = create_incident(
-        admin, incident["environment_id"], "Cooldown fixture", state["body"]["resource_id"]
+        admin,
+        incident["environment_id"],
+        "Cooldown fixture",
+        state["body"]["resource_id"],
     )
     sequence = wait_run(admin, begin(admin, second["id"])["id"], "SUCCEEDED")
     nodes = admin.request(f"/investigations/{sequence['id']}/evidence", 200)["items"]
@@ -261,7 +273,13 @@ def confirm(admin: Client) -> None:
     )
     print("TC-21: configured restart cooldown blocks a second attempt on the same UID")
 
-    env = incident["environment_id"]
+
+def confirm_persistent_symptom(admin: Client) -> None:
+    state = json.loads((ROOT / "restart-state.json").read_text())
+    proposer = login(state["email"], state["password"])
+    approver = login(state["approver"], state["approver_password"])
+    env = admin.request(f"/incidents/{state['incident']}", 200)["environment_id"]
+    resource = state["body"]["resource_id"]
     source = next(
         item
         for item in admin.request(query("/integrations", environment_id=env), 200)["items"]
@@ -272,26 +290,59 @@ def confirm(admin: Client) -> None:
         200,
         method="PUT",
         body={
-            "resource_id": state["body"]["resource_id"],
+            "resource_id": resource,
             "source_integration_id": source["id"],
             "selectors": {"namespace": "demo-a", "service": "restart-fixture"},
         },
     )
     assert mapping["verified_at"]
-    gap = admin.request(
-        f"/incidents/{second['id']}/verifications",
+    incident = create_incident(admin, env, "Persistent HTTP symptom fixture", resource)
+    path = f"/incidents/{incident['id']}"
+    run = wait_run(admin, begin(admin, incident["id"])["id"], "SUCCEEDED")
+    evidence = admin.request(f"/investigations/{run['id']}/evidence", 200)["items"]
+    usable = next(item for item in evidence if item["content"]["status"] == "OK")
+    proposal = make_proposal(
+        proposer,
+        incident["id"],
+        {
+            **state["body"],
+            "evidence_ids": [usable["id"]],
+            "verification_profile": "HTTP_SERVICE_RECOVERY",
+        },
+    )
+    decision(approver, proposal, "APPROVE")
+    wait_action(admin, proposal["id"], "SUCCEEDED")
+    events = admin.request(path + "/timeline", 200)["items"]
+    restart = next(event for event in events if event["event_type"] == "ACTION_SUCCEEDED")
+    failed = wait_verification(
+        admin, "/verifications/" + restart["payload"]["verification_id"], "FAILED"
+    )
+    assert failed["proposal_id"] == proposal["id"]
+    assert all(
+        check["ready"] and check["metrics"]["opspilot_service_http_error_ratio"] > 0.01
+        for check in failed["checks"]
+    ), failed
+    assert admin.request(path, 200)["status"] == "TRIAGED"
+    admin.request(
+        path + "/verifications",
+        409,
+        method="POST",
+        idempotency_key=uuid4().hex,
+        body={"profile": "WORKLOAD_READINESS"},
+        code="INVALID_STATE",
+    )
+    retry = admin.request(
+        path + "/verifications",
         202,
         method="POST",
         idempotency_key=uuid4().hex,
         body={"profile": "HTTP_SERVICE_RECOVERY"},
     )
-    failed = wait_verification(admin, gap["poll_url"].removeprefix("/api/v1"), "FAILED")
-    assert all(
-        check["ready"] and check["metrics"]["opspilot_service_http_error_ratio"] > 0.01
-        for check in failed["checks"]
-    ), failed
-    assert admin.request(f"/incidents/{second['id']}", 200)["status"] == "TRIAGED"
-    print("E2E-14: a ready deployment with a persistent synthetic HTTP symptom remains triaged")
+    observed = wait_verification(admin, retry["poll_url"].removeprefix("/api/v1"), "FAILED")
+    assert observed["proposal_id"] == proposal["id"]
+    assert admin.request(path, 200)["status"] == "TRIAGED"
+    print("E2E-14: persistent HTTP errors after restart leave incident triaged")
+    print("TC-22: verification retries cannot drop the approved HTTP symptom checks")
 
 
 def reconcile_crash(admin: Client) -> None:
@@ -302,7 +353,10 @@ def reconcile_crash(admin: Client) -> None:
     proposer = login(state["email"], state["password"])
     approver = login(state["approver"], state["approver_password"])
     path = f"/actions/{id}/reconcile"
-    request = {"version": action["version"], "reason": "Observed fixture restart after worker loss"}
+    request = {
+        "version": action["version"],
+        "reason": "Observed fixture restart after worker loss",
+    }
     proposer.request(path, 403, method="POST", body=request, code="FORBIDDEN")
     reconciled = approver.request(path, 200, method="POST", body=request)
     assert reconciled["status"] == reconciled["execution"]["status"] == "UNKNOWN"
@@ -315,15 +369,19 @@ def reconcile_crash(admin: Client) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("phase", choices=("prepare", "confirm", "reconcile-crash"))
+    parser.add_argument(
+        "phase", choices=("prepare", "confirm", "reconcile-crash", "confirm-symptom")
+    )
     phase = parser.parse_args().phase
     admin = login(ADMIN, os.environ["OPSPILOT_TEST_ADMIN_PASSWORD"])
     if phase == "prepare":
         prepare(admin)
     elif phase == "confirm":
         confirm(admin)
-    else:
+    elif phase == "reconcile-crash":
         reconcile_crash(admin)
+    else:
+        confirm_persistent_symptom(admin)
 
 
 if __name__ == "__main__":

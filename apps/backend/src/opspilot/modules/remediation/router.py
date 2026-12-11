@@ -496,7 +496,24 @@ async def verify(
     if unresolved is not None:
         raise ApiError(409, "INVALID_STATE", "Reconcile the unknown restart outcome first.")
     await target(db, scope.environment_id, incident.resource_id)
-    row = await verify_queue(db, incident, payload.profile, None, actor.user.id)
+    restart = await db.scalar(
+        select(Proposal)
+        .where(
+            Proposal.environment_id == scope.environment_id,
+            Proposal.incident_id == id,
+            Proposal.resource_id == incident.resource_id,
+            Proposal.status == "SUCCEEDED",
+        )
+        .order_by(Proposal.created_at.desc(), Proposal.id.desc())
+        .limit(1)
+    )
+    if restart is not None and payload.profile != restart.payload.get("verification_profile"):
+        raise ApiError(
+            409, "INVALID_STATE", "Retry using the verification profile approved for the restart."
+        )
+    row = await verify_queue(
+        db, incident, payload.profile, restart.id if restart else None, actor.user.id
+    )
     await transition(
         db,
         incident,

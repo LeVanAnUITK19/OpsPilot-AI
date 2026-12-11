@@ -107,6 +107,13 @@ COMMIT;
 SQL
 python3 tests/smoke/remediation.py reconcile-crash
 [[ "$(docker exec "$node" kubectl -n demo-a get deployment restart-fixture -o 'jsonpath={.metadata.generation}')" == "$generation" ]]
+# Advance the fixture clock for the earlier action after verifying the real cooldown above.
+docker compose exec -T postgres sh -c \
+  'psql -v ON_ERROR_STOP=1 -v action_id="$1" -U "$POSTGRES_USER" -d "$POSTGRES_DB"' sh "$actual_marker" <<'SQL'
+UPDATE action_executions SET started_at = now() - interval '11 minutes'
+WHERE proposal_id = :'action_id'::uuid AND status = 'UNKNOWN';
+SQL
+python3 tests/smoke/remediation.py confirm-symptom
 docker exec "$node" kubectl -n demo-a delete deployment sample
 python3 tests/smoke/connectors.py --after-delete
 docker compose stop connector_worker
