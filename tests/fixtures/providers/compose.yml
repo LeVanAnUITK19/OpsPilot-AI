@@ -18,6 +18,7 @@ services:
     image: prom/prometheus:v3.8.1@sha256:2b6f734e372c1b4717008f7d0a0152316aedd4d13ae17ef1e3268dbfaf68041b
     volumes:
       - ../../tests/fixtures/providers/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ../../tests/fixtures/providers/dashboard-rules.yml:/etc/prometheus/dashboard-rules.yml:ro
     networks: [providers]
   m2-loki:
     image: grafana/loki:3.7.0@sha256:c316b7c7589a5eeca843b6926c7446149d18300b79ac8538dc4ae063bc478da2

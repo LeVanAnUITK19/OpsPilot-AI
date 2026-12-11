@@ -1,6 +1,8 @@
 import {
   Activity,
   Folders,
+  ClipboardList,
+  Siren,
   Layers3,
   LayoutDashboard,
   Menu,
@@ -32,11 +34,15 @@ function PrimaryNavigation({
     { href: '/environments', label: 'Environments', icon: Layers3 },
     { href: '/integrations', label: 'Integrations', icon: Plug },
     { href: '/resources', label: 'Resources', icon: Server },
+    { href: '/incidents', label: 'Incidents', icon: Siren },
     ...(onboarding
       ? [{ href: '/onboarding', label: 'Set up workspace', icon: Folders }]
       : []),
     ...(admin
-      ? [{ href: '/settings/team', label: 'Members & access', icon: Users }]
+      ? [
+          { href: '/audit', label: 'Audit', icon: ClipboardList },
+          { href: '/settings/team', label: 'Members & access', icon: Users },
+        ]
       : []),
   ];
 

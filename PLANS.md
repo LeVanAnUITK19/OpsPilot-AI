@@ -7,7 +7,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M0 | Foundation, Compose, CI, contracts | VERIFIED | Local checks and Compose smoke passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48752081273) passed all four jobs. |
 | M1 | Identity, project, environment, RBAC | VERIFIED | TC-01, TC-02 and TC-33 through TC-35 passed locally. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48759588424) passed all four jobs. |
 | M2 | Integrations, discovery, mappings | VERIFIED | E2E-02 passed against a disposable K3s, Prometheus and Loki stack. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48788787127) passed all five jobs. |
-| M3 | Incidents, alerts, dashboard | NOT_STARTED | — |
+| M3 | Incidents, alerts, dashboard | IN_PROGRESS | Local Alertmanager, incident and broker-outage integration passed. Hosted CI and provider dashboard checks are tracked below. |
 | M4 | Agent, evidence, ChatOps | NOT_STARTED | — |
 | M5 | Approval, restart, verification, local Helm, R1 gates | NOT_STARTED | — |
 | M6 | Cache/CDN analytics | NOT_STARTED | — |
@@ -90,3 +90,20 @@ Session tokens and the CSRF seed are stored as hashes. The session cookie is Htt
 Operator-managed policy is required for private provider access. Kubernetes uses a namespaced service account with list-only permissions in the test fixture. Prometheus checks the fixed `up` metric and Loki checks series labels through the policy-bound tenant. Resource health is Unknown when no health signal is implemented or available. Provider verification was performed in isolated test infrastructure. A production cluster and external telemetry endpoints were outside this verification.
 
 The branch remains available for review before merge. M3 covers Alertmanager ingestion, incident lifecycle and the dashboard.
+
+## M3 Alertmanager, incident lifecycle and dashboard
+
+**Branch** `feature/alert-ingestion`, stacked on verified M2 at `83ca612` because M0–M2 are still outside `main`.
+
+- FR-06 / FR-07. The webhook and connector modules validate scoped bearer credentials, permitted namespaces and bounded alert batches. A PostgreSQL transaction commits episodes, incidents, timeline events, relay jobs and outbox rows before returning HTTP 202. A separate relay retries delivery to Redis and revalidates scope. Alert resolution records timeline evidence and leaves incident closure to the operator.
+- FR-08 / FR-09 / FR-23 / FR-25. The incident module and UI support scoped creation with idempotency, filtered paging, details and timeline, versioned edits and closure, and read-only Admin audit. The audit and timeline omit bearer tokens, raw webhook annotations and raw labels.
+- FR-05. The Overview API and UI report scoped inventory health and incidents. The Prometheus reader requires verified, unambiguous mappings and uses bounded queries with an optional fixed recording-rule profile for CPU, memory, error rate and latency. Missing and stale values remain distinct from zero.
+- Migration `0004_incidents` adds `incidents`, `alerts`, `incident_events`, `outbox_events` and their indexes from the reference schema. The upgrade can be verified against the ORM with `alembic check`. A downgrade removes M3 histories and queued events, so use it only with disposable data or an approved recovery plan.
+
+### Verification on 2026-12-11
+
+- `bash tests/smoke/incident-stack.sh` passed locally in WSL after aligning the timeline ORM foreign key with the migration. A real Alertmanager forwarded a synthetic alert. Duplicate/concurrent delivery, wrong credentials, stale events, resolved-first delivery, role denial, idempotency, closure and audit passed. PostgreSQL accepted a webhook with Redis stopped, and the relay published the pending event after Redis recovered.
+
+### Scope
+
+The test receivers and data sources run on private disposable networks. Recordings and sample values depend on the scope's real instrumentation. M4 supplies investigation triggers and consumers for the relay events.

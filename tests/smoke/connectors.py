@@ -188,6 +188,38 @@ def real_checks(admin: Client, path: Path) -> None:
     )
     print("TC-37: explicit Prometheus and Loki mappings verified and cross-scope mapping denied")
 
+    for name in ("sample", "offline"):
+        service = next(
+            item for item in resources if item["name"] == name and item["kind"] == "Service"
+        )
+        verified = admin.request(
+            "/service-mappings",
+            200,
+            method="PUT",
+            body={
+                "resource_id": service["id"],
+                "source_integration_id": prom["id"],
+                "selectors": {"namespace": "demo-a", "service": name},
+            },
+        )
+        assert verified["verified_at"]
+    dashboard = admin.request(query("/dashboard", environment_id=a), 200)
+    assert dashboard["resource_counts"]["healthy"] == 1, dashboard
+    assert dashboard["resource_counts"]["unhealthy"] == 1, dashboard
+    assert dashboard["metrics"][0]["value"] == 2 and dashboard["metrics"][0]["observed_at"]
+    memory = next(
+        metric
+        for metric in dashboard["metrics"]
+        if metric["name"] == "memory_usage" and metric["source"].endswith("/sample")
+    )
+    assert memory["value"] > 0 and memory["unit"] == "bytes" and memory["observed_at"], memory
+    assert all(
+        metric["value"] is None
+        for metric in dashboard["metrics"]
+        if metric["name"] == "http_latency_p95"
+    )
+    print("TC-05: real Prometheus observations distinguish up and down service targets")
+
     password = uuid4().hex
     member = admin.request(
         "/admin/users",
@@ -249,7 +281,8 @@ def check_stale(admin: Client, state: dict[str, Any]) -> None:
     mappings = admin.request(query("/service-mappings", environment_id=state["environment"]), 200)[
         "items"
     ]
-    assert len(mappings) == 2 and all(item["verified_at"] is None for item in mappings)
+    affected = [item for item in mappings if item["resource_id"] == state["resource"]]
+    assert len(affected) == 2 and all(item["verified_at"] is None for item in affected)
     assert admin.request(f"/resources/{state['resource']}/health", 200)["status"] == "UNKNOWN"
     print("TC-04 and TC-37: a full scan marks missing resources stale and invalidates mappings")
 

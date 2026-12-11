@@ -16,6 +16,8 @@ from opspilot.core.config import Settings
 from opspilot.core.db import create_database_engine
 from opspilot.core.errors import ApiError, error_response
 from opspilot.modules.identity import admin, auth, tenancy
+from opspilot.modules.incidents import dashboard, webhook
+from opspilot.modules.incidents.router import router as incidents_router
 from opspilot.modules.integrations.router import router as integrations_router
 
 
@@ -49,7 +51,15 @@ app = FastAPI(
     title="OpsPilot AI", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None
 )
 app.include_router(router)
-for module_router in (auth.router, tenancy.router, admin.router, integrations_router):
+for module_router in (
+    auth.router,
+    tenancy.router,
+    admin.router,
+    integrations_router,
+    incidents_router,
+    dashboard.router,
+    webhook.router,
+):
     app.include_router(module_router, prefix="/api/v1")
 
 

@@ -133,7 +133,7 @@ async def invalidate_mappings(db: AsyncSession, integration: Integration) -> Non
 def audit(
     db: AsyncSession,
     scope: Scope,
-    actor: UUID,
+    actor: UUID | None,
     operation: str,
     resource_type: str,
     resource_id: UUID,

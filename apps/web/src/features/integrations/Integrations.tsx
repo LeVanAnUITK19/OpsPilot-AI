@@ -15,7 +15,7 @@ import {
 type Integration = components['schemas']['Integration'];
 type Kind = components['schemas']['IntegrationCreate']['kind'];
 type Job = components['schemas']['Job'];
-const kinds: Kind[] = ['KUBERNETES', 'PROMETHEUS', 'LOKI'];
+const kinds: Kind[] = ['KUBERNETES', 'PROMETHEUS', 'LOKI', 'ALERTMANAGER'];
 
 type Props = {
   session: Session;
@@ -35,6 +35,8 @@ function ConnectorForm({
   current?: Integration;
   onSaved: () => Promise<void>;
 }) {
+  const [kind, setKind] = useState(current?.kind ?? kinds[0]);
+  const receiver = kind === 'ALERTMANAGER';
   const save = useMutation({
     gcTime: 0,
     mutationFn: async ({
@@ -42,15 +44,20 @@ function ConnectorForm({
       name,
       endpoint,
       namespaces,
+      alertNames,
       reference,
     }: {
       kind: Kind;
       name: string;
       endpoint: string;
       namespaces: string[];
+      alertNames: string[];
       reference: string;
     }) => {
-      const config = { namespace_allowlist: namespaces };
+      const config = {
+        namespace_allowlist: namespaces,
+        ...(kind === 'ALERTMANAGER' && { alert_names: alertNames }),
+      };
       const params = { header: csrf(session) };
       if (current) {
         return unwrap(
@@ -92,8 +99,12 @@ function ConnectorForm({
     save.mutate({
       kind: provider,
       name: String(fields.get('name')),
-      endpoint: String(fields.get('endpoint')).trim(),
+      endpoint: String(fields.get('endpoint') ?? '').trim(),
       namespaces: String(fields.get('namespaces'))
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean),
+      alertNames: String(fields.get('alertNames') ?? '')
         .split(',')
         .map((item) => item.trim())
         .filter(Boolean),
@@ -102,6 +113,7 @@ function ConnectorForm({
   }
 
   const namespaces = current?.config.namespace_allowlist;
+  const alertNames = current?.config.alert_names;
   return (
     <form className="field-stack" onSubmit={submit}>
       {!current && (
@@ -112,7 +124,16 @@ function ConnectorForm({
           </label>
           <label className="field">
             Provider
-            <select name="kind">
+            <select
+              name="kind"
+              value={kind}
+              onChange={(event) => {
+                const selected = kinds.find(
+                  (entry) => entry === event.target.value,
+                );
+                if (selected) setKind(selected);
+              }}
+            >
               {kinds.map((kind) => (
                 <option key={kind}>{kind}</option>
               ))}
@@ -120,15 +141,17 @@ function ConnectorForm({
           </label>
         </>
       )}
-      <label className="field">
-        Approved endpoint
-        <input
-          name="endpoint"
-          type="url"
-          maxLength={500}
-          defaultValue={current?.endpoint ?? ''}
-        />
-      </label>
+      {!receiver && (
+        <label className="field">
+          Approved endpoint
+          <input
+            name="endpoint"
+            type="url"
+            maxLength={500}
+            defaultValue={current?.endpoint ?? ''}
+          />
+        </label>
+      )}
       <label className="field">
         Allowed namespaces
         <input
@@ -138,13 +161,29 @@ function ConnectorForm({
         />
       </label>
       <p>Separate namespace names with commas.</p>
+      {receiver && (
+        <label className="field">
+          Approved alert names for incident titles (optional)
+          <input
+            name="alertNames"
+            defaultValue={
+              Array.isArray(alertNames) ? alertNames.join(', ') : ''
+            }
+          />
+        </label>
+      )}
       <label className="field">
         Secret reference
         <input
           name="reference"
           maxLength={128}
-          placeholder="local-vault://scope/reference"
+          placeholder={
+            receiver
+              ? 'local-vault://alertmanager/…'
+              : 'local-vault://scope/reference'
+          }
           autoComplete="off"
+          required={receiver && !current}
         />
       </label>
       <p>
@@ -324,6 +363,17 @@ export function Integrations({
             {current.health_error && (
               <p role="status">{current.health_error}</p>
             )}
+            {admin &&
+              current.kind === 'ALERTMANAGER' &&
+              current.state !== 'REVOKED' && (
+                <p>
+                  Receiver URL{' '}
+                  <code>
+                    {window.location.origin}/api/v1/webhooks/alertmanager/
+                    {current.id}
+                  </code>
+                </p>
+              )}
             {current.capabilities.length > 0 && (
               <p>{current.capabilities.join(', ')}</p>
             )}

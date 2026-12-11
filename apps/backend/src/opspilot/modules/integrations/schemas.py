@@ -20,6 +20,10 @@ class Config(Input):
     namespace_allowlist: Annotated[list[Namespace], Field(min_length=1, max_length=4)]
 
 
+class AlertmanagerConfig(Config):
+    alert_names: Annotated[list[Label], Field(max_length=32)] = Field(default_factory=list)
+
+
 class Create(Input):
     environment_id: UUID
     kind: Literal[
@@ -35,14 +39,14 @@ class Create(Input):
     ]
     name: Name
     endpoint: Endpoint | None = None
-    config: Config
+    config: Config | AlertmanagerConfig
     secret_ref: Reference | None = None
 
 
 class Update(Input):
     version: Version
     endpoint: Endpoint | None = None
-    config: Config | None = None
+    config: Config | AlertmanagerConfig | None = None
     secret_ref: Reference | None = None
 
 
@@ -56,7 +60,7 @@ class IntegrationView(Record):
     kind: str
     name: str
     endpoint: str | None
-    config: Config
+    config: Config | AlertmanagerConfig
     capabilities: list[str]
     state: State
     checked_at: datetime | None

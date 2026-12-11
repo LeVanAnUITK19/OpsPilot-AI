@@ -147,3 +147,65 @@ test('an admin can create scope and grant a viewer access to just that environme
     0,
   );
 });
+
+test('an incident can be opened, audited and closed in its environment', async ({
+  page,
+}, testInfo) => {
+  const suffix = randomUUID().slice(0, 8);
+  const project = 'Incident Project ' + suffix;
+  const environment = 'Incident Sandbox ' + suffix;
+  const title = 'Synthetic incident ' + suffix;
+  await signIn(page);
+  await page.getByRole('link', { name: 'Projects', exact: true }).click();
+  await page.getByLabel('Project name', { exact: true }).fill(project);
+  await page
+    .getByRole('button', { name: 'Create project', exact: true })
+    .click();
+  await expect(
+    page.getByRole('button', { name: project, exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await page.getByLabel('Environment name', { exact: true }).fill(environment);
+  await page
+    .getByRole('button', { name: 'Create environment', exact: true })
+    .click();
+  await expect(
+    page.getByRole('button', { name: environment + ' SANDBOX' }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('link', { name: 'Incidents', exact: true }).click();
+  await page.getByRole('button', { name: 'New incident' }).click();
+  await page.getByLabel('Title', { exact: true }).fill(title);
+  await page.getByRole('button', { name: 'Create incident' }).click();
+  await expect(page.getByRole('heading', { name: title })).toBeVisible();
+  await expect(
+    page.getByText('Incident opened', { exact: false }),
+  ).toBeVisible();
+  await page.getByRole('link', { name: 'Overview', exact: true }).click();
+  await expect(page.getByRole('link', { name: title })).toBeVisible();
+  await expect(page.getByText('1 active', { exact: false })).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('incident-dashboard.png'),
+    fullPage: true,
+  });
+  await page.getByRole('link', { name: title }).click();
+  await page
+    .getByRole('button', { name: 'Close incident', exact: true })
+    .click();
+  await page
+    .getByLabel('Reason', { exact: true })
+    .fill('Isolated UI verification');
+  await page.getByRole('button', { name: 'Confirm close' }).click();
+  await expect(
+    page.getByText('Incident closed', { exact: false }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Edit incident' })).toHaveCount(
+    0,
+  );
+  await page.screenshot({
+    path: testInfo.outputPath('incident-timeline.png'),
+    fullPage: true,
+  });
+  await page.getByRole('link', { name: 'Audit', exact: true }).click();
+  await expect(
+    page.getByText('CLOSE_INCIDENT · OK', { exact: true }),
+  ).toBeVisible();
+});

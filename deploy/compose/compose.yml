@@ -88,6 +88,15 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  incident_relay:
+    <<: *backend
+    pull_policy: never
+    command: ['python', '-m', 'opspilot.modules.incidents.relay']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
   web:
     image: opspilot-web:m2
     build:

@@ -11,6 +11,7 @@ import {
 import type { ReactNode } from 'react';
 import { Button } from '../../components/ui/Button';
 import type { Environment } from '../../lib/identity-api';
+import { DashboardSummary } from './DashboardSummary';
 import { fetchHealth, type ServiceStatus } from './health';
 
 const statusDisplay = {
@@ -50,10 +51,12 @@ function StatusRow({
 export function Overview({
   environment,
   timezone,
+  userId,
   onTimezoneChange,
 }: {
   environment?: Environment;
   timezone?: string;
+  userId?: string;
   onTimezoneChange?: (timezone: string) => void;
 } = {}) {
   const health = useQuery({
@@ -69,8 +72,20 @@ export function Overview({
     <>
       <div className="page-heading">
         <h1>Overview</h1>
-        <p>Check the OpsPilot AI application and its local dependencies.</p>
+        <p>
+          {environment
+            ? `${environment.name} · ${environment.stage}`
+            : 'Select an environment to see monitored services and incidents.'}
+        </p>
       </div>
+      {environment && userId && (
+        <DashboardSummary
+          key={environment.id}
+          environment={environment}
+          userId={userId}
+          timezone={timezone ?? 'UTC'}
+        />
+      )}
       <div className="overview-grid">
         <section
           className="panel status-panel"

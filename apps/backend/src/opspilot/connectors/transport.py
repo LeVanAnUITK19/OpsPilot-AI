@@ -116,7 +116,10 @@ class Policy:
             headers["X-Scope-OrgID"] = target.tenant
         if ref is None:
             return headers
+        headers["Authorization"] = f"Bearer {self.secret(ref)}"
+        return headers
 
+    def secret(self, ref: str) -> str:
         match = REFERENCE.fullmatch(ref)
         if not match or self.secrets_dir is None:
             raise ConnectorError("auth", "CREDENTIAL_UNAVAILABLE")
@@ -130,8 +133,7 @@ class Policy:
                 raise OSError
         except (OSError, UnicodeError):
             raise ConnectorError("auth", "CREDENTIAL_UNAVAILABLE") from None
-        headers["Authorization"] = f"Bearer {token}"
-        return headers
+        return token
 
 
 class Pin(AbstractResolver):
