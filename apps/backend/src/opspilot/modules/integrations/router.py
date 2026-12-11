@@ -12,6 +12,7 @@ from opspilot.connectors.alertmanager import CAPABILITY, check_receiver, validat
 from opspilot.connectors.providers import CAPABILITIES, SAFE_LABEL, collect_series
 from opspilot.connectors.transport import ConnectorError, Policy, reader
 from opspilot.core.errors import ApiError, check_unique, not_found
+from opspilot.modules.agents.models import CHAT
 from opspilot.modules.identity.auth import Authenticated, Db, MutationActor
 from opspilot.modules.identity.models import Environment, Membership
 from opspilot.modules.identity.schemas import Page
@@ -383,7 +384,10 @@ async def get_job(id: UUID, actor: Authenticated, db: Db) -> JobView:
         select(Job).where(
             Job.id == id,
             Job.environment_id.in_(allowed_envs(actor.user.id)),
-            or_(Job.requested_by == actor.user.id, Job.environment_id.in_(operator_scopes)),
+            or_(
+                Job.requested_by == actor.user.id,
+                (Job.kind != CHAT) & Job.environment_id.in_(operator_scopes),
+            ),
         )
     )
     if job is None:

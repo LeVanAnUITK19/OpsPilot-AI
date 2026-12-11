@@ -75,6 +75,14 @@ A firing episode opens an incident. A resolved notification updates its timeline
 
 Run `bash tests/smoke/incident-stack.sh` on an isolated Docker host with port 18084 available. It verifies real Alertmanager delivery, authentication, incident history, and recovery from a Redis outage, then removes the disposable database and containers.
 
+### Investigate an incident or ask ChatOps
+
+Open an incident and select **Start investigation**. Attach a discovered resource when creating the incident to collect scoped telemetry. Each run uses the incident's time window by default. **ChatOps** uses the selected environment and the resource chosen in its question form. Investigation and chat results link to structured evidence.
+
+Mount the private connector policy and credential directory read-only in `agent_worker` as well as in the API and connector worker. Give the Kubernetes read account only the namespaced permissions its tools require: GET on the relevant resources, LIST on events, and GET on `pods/log` for single-container pods. Prometheus and Loki require verified service mappings with exact namespace and service labels. The worker caps investigations at eight tool attempts, 90 seconds and a one-hour observation window. Set `AGENT_MAX_CALLS` and `AGENT_DEADLINE_SECONDS` to lower limits if needed.
+
+The local rule-based assessment uses structured evidence and reports when it cannot establish a root cause. The test setup uses local assessment and disables off-host tracing. Run `bash tests/smoke/incident-stack.sh` for queue, scope and cancellation tests. Run `bash tests/smoke/provider-stack.sh` for tests with the disposable Kubernetes, Prometheus and Loki services.
+
 ### Development checks
 
 Use Python 3.13 and `uv` for the backend. Use the Node version in `apps/web/.node-version` for the frontend. `make check-backend` and `make check-web` run the local gates. On Windows without Make, run the individual commands from the appropriate app directory.

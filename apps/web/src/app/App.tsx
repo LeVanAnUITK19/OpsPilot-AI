@@ -1,6 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Failure } from '../components/ui/RequestFeedback';
+import { Chat } from '../features/agents/Chat';
+import {
+  EvidenceDetail,
+  Investigation,
+} from '../features/agents/Investigation';
 import { Login } from '../features/auth/Login';
 import { Audit } from '../features/incidents/Audit';
 import { IncidentDetail, Incidents } from '../features/incidents/Incidents';
@@ -45,9 +50,49 @@ function SignedIn({ session }: { session: Session }) {
 
   const path = window.location.pathname;
   const incidentId = /^\/incidents\/([0-9a-f-]{36})$/i.exec(path)?.[1];
+  const agentPage = /^\/(investigations|evidence)\/([0-9a-f-]{36})$/i.exec(
+    path,
+  );
+  const agentId = agentPage?.[2];
   const role = membership(session.user, scope.workspaceId)?.role;
   let content;
   switch (path) {
+    case '/chat':
+    case agentPage ? path : undefined: {
+      const environment = scope.environment;
+      if (!environment) {
+        content = (
+          <div className="panel">
+            <p>Select an environment in the top bar.</p>
+          </div>
+        );
+        break;
+      }
+      const props = {
+        environment,
+        session,
+        timezone,
+        canOperate: Boolean(role && role !== 'VIEWER'),
+      };
+      content = agentId ? (
+        agentPage?.[1] === 'investigations' ? (
+          <Investigation
+            key={environment.id + agentId}
+            id={agentId}
+            {...props}
+          />
+        ) : (
+          <EvidenceDetail
+            key={environment.id + agentId}
+            id={agentId}
+            {...props}
+          />
+        )
+      ) : (
+        <Chat key={environment.id} {...props} />
+      );
+      break;
+    }
     case '/audit':
       content = scope.admin ? (
         <Audit

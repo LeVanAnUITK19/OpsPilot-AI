@@ -14,6 +14,13 @@ services:
     volumes:
       - ${OPSPILOT_M2_FIXTURES:?Set the disposable fixture directory}:/fixtures:ro
     networks: [data, providers]
+  agent_worker:
+    environment:
+      CONNECTOR_POLICY_FILE: /fixtures/policy.json
+      CONNECTOR_SECRETS_DIR: /fixtures
+    volumes:
+      - ${OPSPILOT_M2_FIXTURES:?Set the disposable fixture directory}:/fixtures:ro
+    networks: [data, providers]
   m2-prometheus:
     image: prom/prometheus:v3.8.1@sha256:2b6f734e372c1b4717008f7d0a0152316aedd4d13ae17ef1e3268dbfaf68041b
     volumes:

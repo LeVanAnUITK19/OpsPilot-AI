@@ -15,6 +15,7 @@ from opspilot.connectors.transport import Policy
 from opspilot.core.config import Settings
 from opspilot.core.db import create_database_engine
 from opspilot.core.errors import ApiError, error_response
+from opspilot.modules.agents.router import router as agents_router
 from opspilot.modules.identity import admin, auth, tenancy
 from opspilot.modules.incidents import dashboard, webhook
 from opspilot.modules.incidents.router import router as incidents_router
@@ -59,6 +60,7 @@ for module_router in (
     incidents_router,
     dashboard.router,
     webhook.router,
+    agents_router,
 ):
     app.include_router(module_router, prefix="/api/v1")
 

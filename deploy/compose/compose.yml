@@ -2,7 +2,7 @@ name: opspilot
 
 x-backend: &backend
   image: opspilot-backend:m2
-  environment:
+  environment: &backend-env
     POSTGRES_DB: ${POSTGRES_DB:-opspilot}
     POSTGRES_USER: ${POSTGRES_USER:-opspilot}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -92,6 +92,19 @@ services:
     <<: *backend
     pull_policy: never
     command: ['python', '-m', 'opspilot.modules.incidents.relay']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  agent_worker:
+    <<: *backend
+    environment:
+      <<: *backend-env
+      AGENT_MAX_CALLS: ${AGENT_MAX_CALLS:-8}
+      AGENT_DEADLINE_SECONDS: ${AGENT_DEADLINE_SECONDS:-90}
+    pull_policy: never
+    command: ['python', '-m', 'opspilot.modules.agents.worker']
     depends_on:
       migrate:
         condition: service_completed_successfully

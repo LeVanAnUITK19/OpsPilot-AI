@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Failure } from '../../components/ui/RequestFeedback';
 import { api, unwrap, type Environment } from '../../lib/identity-api';
-import { Timestamp } from '../incidents/Incidents';
+import { Timestamp } from '../../components/ui/RecordControls';
 
 const metricNames: Record<string, string> = {
   services_with_scrape_data: 'Services with scrape data',

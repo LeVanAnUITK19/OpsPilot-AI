@@ -32,6 +32,14 @@ const routes = [
   '/incidents/{id}/timeline',
   '/incidents/{id}/close',
   '/admin/audit-logs',
+  '/incidents/{id}/investigations',
+  '/investigations/{id}',
+  '/investigations/{id}/cancel',
+  '/investigations/{id}/evidence',
+  '/evidence/{id}',
+  '/chat/sessions',
+  '/chat/sessions/{id}/messages',
+  '/chat/messages/{id}/cancel',
 ];
 const paths = Object.fromEntries(
   routes.map((route) => [route, spec.paths[route]]),

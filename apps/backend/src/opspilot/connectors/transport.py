@@ -185,6 +185,22 @@ class Reader:
         self.session = session
 
     async def read(self, path: str, params: Mapping[str, str]) -> dict[str, Any]:
+        body, _ = await self._read_bytes(path, params, MAX_BYTES, truncate=False)
+        try:
+            result: object = json.loads(body)
+        except (ValueError, UnicodeError, RecursionError):
+            raise ConnectorError("capability", "INVALID_PROVIDER_RESPONSE") from None
+        if not isinstance(result, dict):
+            raise ConnectorError("capability", "INVALID_PROVIDER_RESPONSE")
+        return result
+
+    async def read_text(self, path: str, params: Mapping[str, str], limit: int) -> tuple[str, bool]:
+        body, truncated = await self._read_bytes(path, params, limit, truncate=True)
+        return body.decode("utf-8", errors="replace"), truncated
+
+    async def _read_bytes(
+        self, path: str, params: Mapping[str, str], limit: int, *, truncate: bool
+    ) -> tuple[bytearray, bool]:
         try:
             async with self.session.get(
                 self.origin + path, params=params, allow_redirects=False
@@ -197,20 +213,19 @@ class Reader:
                     raise ConnectorError("capability", "PROVIDER_UNAVAILABLE")
                 body = bytearray()
                 async for chunk in response.content.iter_chunked(16384):
-                    if len(body) + len(chunk) > MAX_BYTES:
+                    if len(body) + len(chunk) > limit:
+                        if truncate:
+                            body.extend(chunk[: limit - len(body)])
+                            return body, True
                         raise ConnectorError("capability", "RESPONSE_LIMIT")
                     body.extend(chunk)
-                result: object = json.loads(body)
+                return body, False
         except (aiohttp.ClientSSLError, ssl.SSLError):
             raise ConnectorError("tls", "TLS_VERIFICATION_FAILED") from None
         except (aiohttp.ClientError, TimeoutError):
             raise ConnectorError("reachability", "PROVIDER_UNREACHABLE") from None
         except (ValueError, UnicodeError, RecursionError):
             raise ConnectorError("capability", "INVALID_PROVIDER_RESPONSE") from None
-
-        if not isinstance(result, dict):
-            raise ConnectorError("capability", "INVALID_PROVIDER_RESPONSE")
-        return result
 
 
 @asynccontextmanager
