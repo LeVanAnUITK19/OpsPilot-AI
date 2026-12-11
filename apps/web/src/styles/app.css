@@ -44,14 +44,16 @@ button:not(:disabled) {
   position: fixed;
   z-index: 3;
   inset: 4px auto auto 4px;
-  transform: translateY(calc(-100% - 8px));
+  opacity: 0;
+  pointer-events: none;
   padding: 12px;
   border-radius: 6px;
   background: var(--raised);
 }
 
 .skip-link:focus {
-  transform: none;
+  opacity: 1;
+  pointer-events: auto;
 }
 
 .app-shell {
@@ -321,13 +323,19 @@ button:not(:disabled) {
   }
 
   .wordmark {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-width: 0;
   }
 
   .scope-bar {
     order: 1;
     flex-basis: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     font-size: 12px;
+  }
+
+  .scope-bar select:last-child {
+    grid-column: 1 / -1;
   }
 
   .main-content {

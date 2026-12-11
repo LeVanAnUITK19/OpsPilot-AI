@@ -65,6 +65,10 @@ test('mobile navigation supports keyboard focus and stays within the viewport', 
   await expect(
     page.getByRole('region', { name: 'System status' }),
   ).toBeFocused();
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toHaveCSS(
+    'opacity',
+    '0',
+  );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     360,
   );
@@ -77,7 +81,7 @@ test('mobile navigation supports keyboard focus and stays within the viewport', 
 
 test('an admin can create scope and grant a viewer access to just that environment', async ({
   page,
-}) => {
+}, testInfo) => {
   const fixture = randomUUID().slice(0, 8);
   const projectName = `Browser Project ${fixture}`;
   const environmentName = `Browser Sandbox ${fixture}`;
@@ -130,6 +134,7 @@ test('an admin can create scope and grant a viewer access to just that environme
   await expect(
     page.getByRole('link', { name: 'Members & access' }),
   ).toHaveCount(0);
+  await page.screenshot({ path: testInfo.outputPath('overview-viewer.png') });
   await page.goto('/settings/team');
   await expect(
     page.getByText('Administrator access is required.'),
