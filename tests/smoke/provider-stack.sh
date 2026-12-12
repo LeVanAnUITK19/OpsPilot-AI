@@ -19,6 +19,8 @@ export OPSPILOT_TEST_ORIGIN=http://127.0.0.1:18082
 
 if docker network inspect opspilot-m2-providers >/dev/null 2>&1 ||
     [[ -n "$(docker ps -aq --filter label=com.docker.compose.project=opspilot-m2-ci)" ]] ||
+    [[ -n "$(docker volume ls -q --filter label=com.docker.compose.project=opspilot-m2-ci)" ]] ||
+    [[ -n "$(docker network ls -q --filter label=com.docker.compose.project=opspilot-m2-ci)" ]] ||
     [[ -n "$(docker ps -aq --filter label=k3d.cluster=opspilot-m2)" ]]; then
   echo 'The disposable M2 project name is already in use.'
   exit 1
@@ -143,7 +145,12 @@ cp "$OPSPILOT_M8_FIXTURES/tls.crt" "$OPSPILOT_M2_FIXTURES/m8-ca.crt"
 for ref in aws github waf; do
   cp "$OPSPILOT_M8_FIXTURES/$ref" "$OPSPILOT_M2_FIXTURES/m8-$ref"
 done
-curl -fsSL --retry 3 https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64 -o "$tool"
+if [[ -n "${OPSPILOT_K3D_BINARY:-}" ]]; then
+  cp -- "$OPSPILOT_K3D_BINARY" "$tool"
+else
+  curl -fsSL --connect-timeout 10 --max-time 90 --retry 3 \
+    https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64 -o "$tool"
+fi
 echo "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0  $tool" | sha256sum -c
 chmod 0700 "$tool"
 docker compose config --quiet
