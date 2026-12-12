@@ -240,3 +240,12 @@ Provider checks use synthetic local HTTPS fixtures. Live Cloudflare plan entitle
 ### Release boundary
 
 The portfolio describes a local release candidate using synthetic alerts and isolated infrastructure. The performance samples cover one API endpoint. Recovery used a fresh database on the same fixture server. Manual triage speed, live hosted-model cost, cloud deployment and production disaster recovery remain unmeasured. A release tag requires human review.
+
+## Optional UIT assessment models
+
+**Branch** `feature/uit-assessment-models`.
+
+- FR-14–17 and NFR06/NFR11. Investigation and ChatOps requests can select `gemma-4-26b` or `qwen3.8-27b` in an enabled deployment. The default uses local rules. The worker reads `UIT_LLM_API_KEY` from its environment. The provider receives bounded numeric and categorical projections of scoped evidence. The server validates the RCA schema and cited evidence before saving results. The API adds an authenticated model list and optional model fields. The database schema is unchanged.
+- Local Ruff format/lint, `mypy src migrations tests` (99 files), OpenAPI validation and pytest (40 tests) passed. A first Windows retry ran out of space on C: when creating a test directory. The full retry used an ignored test directory on D:.
+- Local Prettier, ESLint, TypeScript, generated client check, Vitest (3 tests), and Vite build passed. `bash tests/smoke/incident-stack.sh` passed in disposable WSL Compose. It checked disabled model denial, the opt-in list, idempotency per model, fallback and cleanup. Compose configuration verified that only the worker receives the key.
+- Both model HTTP contracts were exercised with synthetic responses. Live UIT connectivity and compatibility require the authorized campus network and a rotated key.

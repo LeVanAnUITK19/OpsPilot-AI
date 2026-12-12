@@ -45,6 +45,7 @@ const routes = [
   '/incidents/{id}/timeline',
   '/incidents/{id}/close',
   '/admin/audit-logs',
+  '/agent/models',
   '/incidents/{id}/investigations',
   '/investigations/{id}',
   '/investigations/{id}/cancel',

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from opspilot.core.errors import ApiError, forbidden
 from opspilot.modules.agents.models import CHAT, Investigation, Message, RCAResult
-from opspilot.modules.agents.schemas import RCA, Terminal
+from opspilot.modules.agents.schemas import RCA, UIT_MODELS, Terminal
 from opspilot.modules.identity.models import Environment, Membership, Project, User
 from opspilot.modules.identity.scope import visible_environments
 from opspilot.modules.identity.security import digest
@@ -21,6 +21,7 @@ ACTIVE = ("QUEUED", "RUNNING")
 MAX_WINDOW = timedelta(hours=1)
 SECRET_TEXT = re.compile(
     r"(?i)(?:bearer\s+[^\s,;]+|(?:token|password|api[_ -]?key|secret)\s*[:=]\s*[^\s,;]+"
+    r"|\bsk-uit-[A-Za-z0-9_-]+"
     r"|[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"
     r"|[\w.+%-]+@[\w.-]+\.[A-Za-z]{2,})"
 )
@@ -139,7 +140,15 @@ async def finish(
     job.state = state
     job.lease_until = None
     job.error_code = error
-    job.result = None
+    checkpoint = (job.result or {}).get("checkpoint")
+    job.result = (
+        {"checkpoint": checkpoint}
+        if job.kind == CHAT
+        and state == "SUCCEEDED"
+        and isinstance(checkpoint, dict)
+        and checkpoint.get("assessment_model_requested") in UIT_MODELS
+        else None
+    )
     if job.kind == CHAT:
         message = await db.scalar(
             select(Message).where(

@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     connector_health_seconds: int = Field(default=60, ge=5, le=3600)
     agent_max_calls: int = Field(default=8, ge=1, le=8)
     agent_deadline_seconds: int = Field(default=90, ge=5, le=90)
+    uit_models_enabled: bool = False
+    uit_llm_api_key: SecretStr | None = None
     executor_policy_file: Path | None = None
     executor_secrets_dir: Path | None = None
     executor_secret_ref: str | None = None

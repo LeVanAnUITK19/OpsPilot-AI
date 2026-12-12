@@ -12,11 +12,19 @@ Terminal = Literal["SUCCEEDED", "FAILED", "CANCELLED"]
 ToolStatus = Literal["OK", "EMPTY", "ERROR", "DENIED", "TIMEOUT", "TRUNCATED"]
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 ContextText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
+AssessmentModel = Literal["local-deterministic", "gemma-4-26b", "qwen3.8-27b"]
+LOCAL_MODEL: AssessmentModel = "local-deterministic"
+UIT_MODELS: tuple[AssessmentModel, ...] = ("gemma-4-26b", "qwen3.8-27b")
+
+
+class ModelChoices(Input):
+    models: list[AssessmentModel]
 
 
 class InvestigationCreate(Input):
     window: Window | None = None
     question: ContextText = ""
+    model: AssessmentModel = LOCAL_MODEL
 
 
 class Hypothesis(Input):
@@ -42,6 +50,7 @@ class InvestigationView(Record):
     error_code: str | None
     cancel_requested: bool
     rca: RCA | None = None
+    assessment_model: AssessmentModel | None = None
 
 
 class EvidenceView(Record):
@@ -68,6 +77,7 @@ class ConversationView(Record):
 
 class MessageCreate(Input):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    model: AssessmentModel = LOCAL_MODEL
 
 
 class MessageView(Record):

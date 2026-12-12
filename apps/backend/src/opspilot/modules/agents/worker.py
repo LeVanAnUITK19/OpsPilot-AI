@@ -37,8 +37,16 @@ from opspilot.modules.agents.read_tools import (
     mapped_target,
     resource_and_connector,
 )
-from opspilot.modules.agents.schemas import RCA, ToolStatus
+from opspilot.modules.agents.schemas import (
+    LOCAL_MODEL,
+    RCA,
+    UIT_MODELS,
+    AssessmentModel,
+    ToolStatus,
+)
 from opspilot.modules.agents.service import finish, may_operate
+from opspilot.modules.agents.uit import ProviderUnavailable, UitAssessment
+from opspilot.modules.agents.uit import evidence as uit_evidence
 from opspilot.modules.identity.security import digest
 from opspilot.modules.incidents.models import Incident, Outbox
 from opspilot.modules.incidents.relay import AGENT_STREAM
@@ -69,6 +77,7 @@ class Task:
     question: str
     max_calls: int
     deadline_seconds: int
+    model: AssessmentModel
 
 
 class GraphState(TypedDict):
@@ -77,6 +86,7 @@ class GraphState(TypedDict):
     observations: list[Observation]
     attempts: int
     rca: RCA | None
+    assessment_model: AssessmentModel
 
 
 class Collected(TypedDict):
@@ -159,6 +169,7 @@ async def claim(engine: AsyncEngine, max_calls: int, deadline_seconds: int) -> T
             return None
 
         resource = None
+        model: AssessmentModel = LOCAL_MODEL
         if isinstance(row, Investigation):
             incident = await db.scalar(
                 select(Incident).where(
@@ -172,6 +183,7 @@ async def claim(engine: AsyncEngine, max_calls: int, deadline_seconds: int) -> T
                 return None
             resource = incident.resource_id
             question = str(row.budget.get("question", ""))
+            selected = row.budget.get("model", LOCAL_MODEL)
             window = Window.model_validate(row.budget["window"])
         else:
             original = await db.scalar(
@@ -186,11 +198,18 @@ async def claim(engine: AsyncEngine, max_calls: int, deadline_seconds: int) -> T
                 await finish(db, job, "FAILED", "INVALID_JOB")
                 return None
             question = original
-            target = (job.result or {}).get("resource_id")
+            result = job.result or {}
+            target = result.get("resource_id")
+            selected = result.get("model", LOCAL_MODEL)
             if isinstance(target, str):
                 resource = UUID(target)
             window = Window(start=now - timedelta(minutes=15), end=now)
 
+        if selected in UIT_MODELS:
+            model = selected
+        elif selected != LOCAL_MODEL:
+            await finish(db, job, "FAILED", "INVALID_JOB")
+            return None
         lease = now + timedelta(seconds=deadline_seconds + 15)
         job.state = row.state = "RUNNING"
         job.lease_until = lease
@@ -208,6 +227,7 @@ async def claim(engine: AsyncEngine, max_calls: int, deadline_seconds: int) -> T
             question,
             max_calls,
             deadline_seconds,
+            model,
         )
 
 
@@ -432,7 +452,9 @@ async def collect(engine: AsyncEngine, policy: Policy, task: Task, state: GraphS
     return {"observations": observations, "missing": missing, "attempts": attempts}
 
 
-async def investigate(engine: AsyncEngine, policy: Policy, task: Task) -> GraphState:
+async def investigate(
+    engine: AsyncEngine, policy: Policy, task: Task, settings: Settings
+) -> GraphState:
     async def prepare(state: GraphState) -> dict[str, object]:
         calls, missing = await plan(engine, task, policy)
         await checkpoint(engine, task, "PLAN_READY", state["attempts"])
@@ -444,9 +466,39 @@ async def investigate(engine: AsyncEngine, policy: Policy, task: Task) -> GraphS
         return dict(updated)
 
     async def summarize(state: GraphState) -> dict[str, object]:
-        async with AsyncSession(engine) as db, db.begin():
-            await active(db, task)
-        return {"rca": await assess(LocalAssessment(), state["observations"], state["missing"])}
+        observations, missing = state["observations"], state["missing"]
+
+        async def authorize() -> None:
+            async with AsyncSession(engine) as db, db.begin():
+                await active(db, task)
+
+        await authorize()
+        used = LOCAL_MODEL
+        tokens = 0
+        if task.model in UIT_MODELS:
+            key = settings.uit_llm_api_key
+            if not uit_evidence(observations):
+                missing = [
+                    *missing,
+                    "No shareable infrastructure evidence for the selected UIT model.",
+                ]
+            elif settings.uit_models_enabled and key:
+                provider = UitAssessment(task.model, key, authorize)
+                try:
+                    result = await assess(provider, observations, missing)
+                except ProviderUnavailable:
+                    missing = [*missing, "The selected UIT model was unavailable."]
+                else:
+                    used = task.model
+                tokens = provider.total_tokens
+            else:
+                missing = [*missing, "The selected UIT model is unavailable in this deployment."]
+        if used == LOCAL_MODEL:
+            result = await assess(LocalAssessment(), observations, missing)
+            if task.model != LOCAL_MODEL and missing and missing[-1] not in result.missing_evidence:
+                result.missing_evidence = [*result.missing_evidence[:7], missing[-1]]
+        await checkpoint(engine, task, "ASSESSMENT_COMPLETE", state["attempts"], used, tokens)
+        return {"rca": result, "assessment_model": used}
 
     graph = StateGraph(GraphState)
     graph.add_node("plan", prepare)
@@ -462,6 +514,7 @@ async def investigate(engine: AsyncEngine, policy: Policy, task: Task) -> GraphS
         "observations": [],
         "attempts": 0,
         "rca": None,
+        "assessment_model": LOCAL_MODEL,
     }
     with tracing_context(enabled=False):
         result = await graph.compile().ainvoke(initial)
@@ -471,17 +524,29 @@ async def investigate(engine: AsyncEngine, policy: Policy, task: Task) -> GraphS
         observations=result["observations"],
         attempts=result["attempts"],
         rca=result["rca"],
+        assessment_model=result["assessment_model"],
     )
 
 
-async def checkpoint(engine: AsyncEngine, task: Task, phase: str, attempts: int) -> None:
+async def checkpoint(
+    engine: AsyncEngine,
+    task: Task,
+    phase: str,
+    attempts: int,
+    assessment_model: AssessmentModel | None = None,
+    total_tokens: int = 0,
+) -> None:
     async with AsyncSession(engine) as db, db.begin():
         job = await active(db, task, lock=True)
-        progress = {
+        progress: dict[str, object] = {
             "phase": phase,
             "attempts": attempts,
-            "assessment_provider": "local-deterministic",
+            "assessment_model_requested": task.model,
         }
+        if assessment_model is not None:
+            progress["assessment_model_used"] = assessment_model
+        if total_tokens:
+            progress["assessment_total_tokens"] = total_tokens
         run = await own_run(db, job) if job.kind == INVESTIGATION else None
         if run is not None:
             run.budget = {**run.budget, "checkpoint": progress}
@@ -567,13 +632,13 @@ async def fail(engine: AsyncEngine, task: Task, error: str) -> None:
             )
 
 
-async def work(engine: AsyncEngine, policy: Policy, task: Task) -> None:
+async def work(engine: AsyncEngine, policy: Policy, task: Task, settings: Settings) -> None:
     try:
         async with asyncio.timeout(task.deadline_seconds):
             state = None
             refusal = task.kind == CHAT and REFUSE.search(task.question)
             if not refusal:
-                state = await investigate(engine, policy, task)
+                state = await investigate(engine, policy, task, settings)
             async with AsyncSession(engine) as db, db.begin():
                 job = await active(db, task, lock=True)
                 if refusal:
@@ -589,12 +654,17 @@ async def work(engine: AsyncEngine, policy: Policy, task: Task) -> None:
                 elif state is not None and state["rca"] is not None:
                     rca = state["rca"]
                     await verify_references(db, task, state, rca)
+                    reply = ""
+                    if task.kind == CHAT:
+                        reply = chat_reply(state, rca)
+                        if task.model != LOCAL_MODEL:
+                            reply = f"Assessment model · {state['assessment_model']}\n{reply}"
                     await finish(
                         db,
                         job,
                         "SUCCEEDED",
                         rca=rca if task.kind == INVESTIGATION else None,
-                        reply=chat_reply(state, rca) if task.kind == CHAT else "",
+                        reply=reply,
                     )
                 else:
                     await finish(db, job, "FAILED", "ASSESSMENT_UNAVAILABLE")
@@ -629,7 +699,7 @@ async def run() -> None:
                     except RedisError:
                         await asyncio.sleep(1)
                 else:
-                    await work(engine, policy, task)
+                    await work(engine, policy, task, settings)
             except SQLAlchemyError:
                 logger.warning("Agent database operation failed")
                 await asyncio.sleep(5)

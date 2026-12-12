@@ -638,6 +638,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agent/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List assessment models enabled in this deployment */
+        get: operations["get_agent_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/incidents/{id}/investigations": {
         parameters: {
             query?: never;
@@ -1491,9 +1508,15 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        ModelChoices: {
+            models: components["schemas"]["AssessmentModel"][];
+        };
+        /** @enum {string} */
+        AssessmentModel: "local-deterministic" | "gemma-4-26b" | "qwen3.8-27b";
         InvestigationCreate: {
             window?: components["schemas"]["Window"];
             question?: string;
+            model?: components["schemas"]["AssessmentModel"];
         };
         Investigation: {
             /** Format: uuid */
@@ -1508,6 +1531,7 @@ export interface components {
             state: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
             error_code: string | null;
             rca: components["schemas"]["RCA"] | null;
+            assessment_model?: components["schemas"]["AssessmentModel"] | null;
             cancel_requested: boolean;
         };
         RCA: {
@@ -1597,6 +1621,7 @@ export interface components {
         };
         MessageCreate: {
             text: string;
+            model?: components["schemas"]["AssessmentModel"];
         };
         PolicyPage: {
             items: components["schemas"]["Policy"][];
@@ -6262,6 +6287,35 @@ export interface operations {
             };
             /** @description Dependency unavailable */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get_agent_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Enabled assessment models */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelChoices"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

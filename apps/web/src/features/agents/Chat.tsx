@@ -11,6 +11,7 @@ import {
 } from '../../lib/identity-api';
 import { PageControls, Timestamp } from '../../components/ui/RecordControls';
 import { pending } from './Investigation';
+import { AssessmentModel, localModel, type Model } from './AssessmentModel';
 
 const reference =
   /^Evidence ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
@@ -257,7 +258,11 @@ function Question({
     return '';
   });
   const [resource, setResource] = useState('');
-  const [attempt, setAttempt] = useState<{ key: string; text: string }>();
+  const [model, setModel] = useState<Model>(localModel);
+  const [attempt, setAttempt] = useState<{
+    key: string;
+    fingerprint: string;
+  }>();
   const resources = useQuery({
     queryKey: ['chat-resources', session.user.id, environment.id],
     queryFn: async ({ signal }) =>
@@ -270,14 +275,22 @@ function Question({
     retry: false,
   });
   const send = useMutation({
-    mutationFn: async ({ key, question }: { key: string; question: string }) =>
+    mutationFn: async ({
+      key,
+      question,
+      selected,
+    }: {
+      key: string;
+      question: string;
+      selected: Model;
+    }) =>
       unwrap(
         await api.POST('/chat/sessions/{id}/messages', {
           params: {
             path: { id },
             header: { ...csrf(session), 'Idempotency-Key': key },
           },
-          body: { text: question },
+          body: { text: question, model: selected },
         }),
       ),
     onSuccess: async () => {
@@ -294,10 +307,13 @@ function Question({
         const question =
           text.trim() + (resource ? '\nResource: ' + resource : '');
         if (!text.trim()) return;
+        const fingerprint = JSON.stringify([question, model]);
         const key =
-          attempt?.text === question ? attempt.key : crypto.randomUUID();
-        setAttempt({ key, text: question });
-        send.mutate({ question, key });
+          attempt?.fingerprint === fingerprint
+            ? attempt.key
+            : crypto.randomUUID();
+        setAttempt({ key, fingerprint });
+        send.mutate({ question, key, selected: model });
       }}
     >
       <label className="field">
@@ -318,6 +334,7 @@ function Question({
         </select>
       </label>
       <Failure error={resources.error} />
+      <AssessmentModel session={session} value={model} onChange={setModel} />
       <label className="field">
         Question
         <textarea
