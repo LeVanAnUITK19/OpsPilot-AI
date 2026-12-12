@@ -5,6 +5,7 @@ export COMPOSE_PROJECT_NAME=opspilot-m3-ci
 export WEB_PORT=18084
 export OPSPILOT_TEST_ORIGIN=http://127.0.0.1:18084
 export PUBLIC_ORIGIN="$OPSPILOT_TEST_ORIGIN"
+export UIT_MODELS_ENABLED=false
 
 if [[ -n "$(docker ps -aq --filter label=com.docker.compose.project=opspilot-m3-ci)" ||
       -n "$(docker volume ls -q --filter label=com.docker.compose.project=opspilot-m3-ci)" ||
@@ -85,3 +86,9 @@ WHERE j.id = r.id AND j.environment_id = r.environment_id AND i.title = 'Expired
 SQL
 docker compose up -d agent_worker
 python3 tests/smoke/agents.py complete
+python3 tests/smoke/agents.py models-disabled
+
+# No UIT key or egress is configured in this disposable stack.
+export UIT_MODELS_ENABLED=true
+docker compose up -d --wait --wait-timeout 90 api web agent_worker
+python3 tests/smoke/agents.py models-enabled

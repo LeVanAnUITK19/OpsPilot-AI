@@ -1,0 +1,13 @@
+# Opt in only from a host on the authorized UIT network.
+services:
+  api:
+    environment:
+      UIT_MODELS_ENABLED: 'true'
+  agent_worker:
+    environment:
+      UIT_MODELS_ENABLED: 'true'
+      UIT_LLM_API_KEY: '${UIT_LLM_API_KEY:?Provide the UIT key via the environment}'
+    networks: [data, uit_egress]
+
+networks:
+  uit_egress: {}

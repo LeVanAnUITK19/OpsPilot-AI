@@ -11,6 +11,12 @@ import {
   type Session,
 } from '../../lib/identity-api';
 import { PageControls, Timestamp } from '../../components/ui/RecordControls';
+import {
+  AssessmentModel,
+  localModel,
+  modelLabel,
+  type Model,
+} from './AssessmentModel';
 
 export type Evidence = components['schemas']['Evidence'];
 
@@ -53,6 +59,7 @@ export function StartInvestigation({
   session: Session;
 }) {
   const [open, setOpen] = useState(false);
+  const [model, setModel] = useState<Model>(localModel);
   const [validation, setValidation] = useState('');
   const [submission, setSubmission] = useState<{
     key: string;
@@ -91,6 +98,7 @@ export function StartInvestigation({
     setValidation('');
     const body = {
       question: String(fields.get('question') ?? '').trim(),
+      model,
       ...(from &&
         to && {
           window: { start: start.toISOString(), end: end.toISOString() },
@@ -111,6 +119,11 @@ export function StartInvestigation({
       </Button>
       {open && (
         <form className="field-stack" onSubmit={submit}>
+          <AssessmentModel
+            session={session}
+            value={model}
+            onChange={setModel}
+          />
           <label className="field">
             Question (optional)
             <textarea name="question" rows={3} maxLength={1000} />
@@ -230,6 +243,9 @@ export function Investigation({
             {rca && (
               <>
                 <h2>Root cause assessment</h2>
+                {row.assessment_model && (
+                  <p>Assessment model · {modelLabel(row.assessment_model)}</p>
+                )}
                 <p>
                   <strong>{rca.status}</strong> · {rca.summary}
                 </p>

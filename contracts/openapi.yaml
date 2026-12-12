@@ -7,6 +7,23 @@ info:
 servers:
 - url: /api/v1
 paths:
+  /agent/models:
+    get:
+      operationId: get_agent_models
+      summary: List assessment models enabled in this deployment
+      responses:
+        '200':
+          description: Enabled assessment models
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelChoices'
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /auth/login:
     post:
       operationId: post_auth_login
@@ -5790,6 +5807,18 @@ components:
       - accepted
       - deduplicated
       additionalProperties: false
+    AssessmentModel:
+      type: string
+      enum: [local-deterministic, gemma-4-26b, qwen3.8-27b]
+    ModelChoices:
+      type: object
+      properties:
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssessmentModel'
+      required: [models]
+      additionalProperties: false
     InvestigationCreate:
       type: object
       properties:
@@ -5798,6 +5827,8 @@ components:
         question:
           type: string
           maxLength: 1000
+        model:
+          $ref: '#/components/schemas/AssessmentModel'
       required: []
       additionalProperties: false
     RCA:
@@ -5876,6 +5907,10 @@ components:
         rca:
           anyOf:
           - $ref: '#/components/schemas/RCA'
+          - type: 'null'
+        assessment_model:
+          anyOf:
+          - $ref: '#/components/schemas/AssessmentModel'
           - type: 'null'
         cancel_requested: *id010
       required:
@@ -6135,6 +6170,8 @@ components:
           type: string
           minLength: 1
           maxLength: 4000
+        model:
+          $ref: '#/components/schemas/AssessmentModel'
       required:
       - text
       additionalProperties: false

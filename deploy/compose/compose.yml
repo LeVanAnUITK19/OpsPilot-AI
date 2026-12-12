@@ -64,6 +64,9 @@ services:
   api:
     <<: *backend
     build: ../../apps/backend
+    environment:
+      <<: *backend-env
+      UIT_MODELS_ENABLED: "${UIT_MODELS_ENABLED:-false}"
     networks:
       - edge
       - data
@@ -108,6 +111,7 @@ services:
       <<: *backend-env
       AGENT_MAX_CALLS: ${AGENT_MAX_CALLS:-8}
       AGENT_DEADLINE_SECONDS: ${AGENT_DEADLINE_SECONDS:-90}
+      UIT_MODELS_ENABLED: "${UIT_MODELS_ENABLED:-false}"
     pull_policy: never
     command: ['python', '-m', 'opspilot.modules.agents.worker']
     depends_on:

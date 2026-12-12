@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Header, Request
 from sqlalchemy import or_, select
 
+from opspilot.core.config import Settings
 from opspilot.core.errors import ApiError, not_found
 from opspilot.modules.agents.models import (
     CHAT,
@@ -18,7 +19,10 @@ from opspilot.modules.agents.models import (
     ToolExecution,
 )
 from opspilot.modules.agents.schemas import (
+    LOCAL_MODEL,
     RCA,
+    UIT_MODELS,
+    AssessmentModel,
     ConversationCreate,
     ConversationView,
     EvidenceView,
@@ -26,6 +30,7 @@ from opspilot.modules.agents.schemas import (
     InvestigationView,
     MessageCreate,
     MessageView,
+    ModelChoices,
 )
 from opspilot.modules.agents.service import (
     ACTIVE,
@@ -60,6 +65,21 @@ def investigation_url(id: UUID) -> str:
 
 def message_url(id: UUID) -> str:
     return f"/api/v1/chat/sessions/{id}/messages"
+
+
+def configured_models(request: Request) -> list[AssessmentModel]:
+    settings: Settings = request.app.state.settings
+    return [LOCAL_MODEL, *UIT_MODELS] if settings.uit_models_enabled else [LOCAL_MODEL]
+
+
+def check_model(request: Request, model: AssessmentModel) -> None:
+    if model not in configured_models(request):
+        raise ApiError(422, "ASSESSMENT_MODEL_DISABLED", "The selected model is disabled.")
+
+
+@router.get("/agent/models", operation_id="get_agent_models")
+async def assessment_models(request: Request, actor: Authenticated) -> ModelChoices:
+    return ModelChoices(models=configured_models(request))
 
 
 async def read_investigation(db: Db, actor: UUID, id: UUID) -> Investigation:
@@ -103,10 +123,13 @@ async def start_investigation(
     scope = await operator_scope(db, actor.user.id, candidate.environment_id)
     route = "/incidents/{id}/investigations"
     scope_key = str(id)
-    fingerprint = payload.model_dump_json()
+    fingerprint = payload.model_dump_json(
+        exclude={"model"} if payload.model == LOCAL_MODEL else None
+    )
     previous = await replay(db, actor.user.id, scope_key, route, key, fingerprint)
     if previous is not None:
         return previous
+    check_model(request, payload.model)
     incident = await db.scalar(
         select(Incident)
         .where(Incident.id == id, Incident.environment_id == scope.environment_id)
@@ -140,7 +163,11 @@ async def start_investigation(
             environment_id=scope.environment_id,
             incident_id=id,
             requested_by=actor.user.id,
-            budget={"window": window.model_dump(mode="json"), "question": redact(payload.question)},
+            budget={
+                "window": window.model_dump(mode="json"),
+                "question": redact(payload.question),
+                "model": payload.model,
+            },
         )
     )
     incident.status = "INVESTIGATING"
@@ -182,6 +209,11 @@ async def get_investigation(id: UUID, actor: Authenticated, db: Db) -> Investiga
     )
     view = InvestigationView.model_validate(row)
     view.rca = RCA.model_validate(result) if result is not None else None
+    checkpoint = row.budget.get("checkpoint")
+    if isinstance(checkpoint, dict):
+        model = checkpoint.get("assessment_model_used")
+        if model in (LOCAL_MODEL, *UIT_MODELS):
+            view.assessment_model = model
     return view
 
 
@@ -325,10 +357,13 @@ async def send_message(
     scope = await operator_scope(db, actor.user.id, conversation.environment_id)
     route = "/chat/sessions/{id}/messages"
     scope_key = str(id)
-    fingerprint = payload.model_dump_json()
+    fingerprint = payload.model_dump_json(
+        exclude={"model"} if payload.model == LOCAL_MODEL else None
+    )
     previous = await replay(db, actor.user.id, scope_key, route, key, fingerprint)
     if previous is not None:
         return previous
+    check_model(request, payload.model)
     target = CHAT_TARGET.search(payload.text)
     if (
         target
@@ -390,7 +425,7 @@ async def send_message(
         route=route,
         key=key,
         request=fingerprint,
-        result={"resource_id": target[1] if target else None},
+        result={"resource_id": target[1] if target else None, "model": payload.model},
     )
 
 

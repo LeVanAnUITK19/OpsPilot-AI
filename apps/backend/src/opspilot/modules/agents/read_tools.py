@@ -451,7 +451,7 @@ async def prometheus_read(client: Reader, labels: dict[str, str], call: Call) ->
     # JSON byte budget is enforced again before storage.
     return reading(
         "Prometheus",
-        {"points": points, "unit": unit} if points else {},
+        {"points": points, "unit": unit, "template": call.template} if points else {},
         "Read a verified Prometheus metric template.",
         observed_at=last,
     )

@@ -83,6 +83,18 @@ Mount the private connector policy and credential directory read-only in `agent_
 
 The local rule-based assessment uses structured evidence and reports when it cannot establish a root cause. The test setup uses local assessment and disables off-host tracing. Run `bash tests/smoke/incident-stack.sh` for queue, scope and cancellation tests. Run `bash tests/smoke/provider-stack.sh` for tests with the disposable Kubernetes, Prometheus and Loki services.
 
+#### Optional UIT models
+
+From a host authorized to reach `llm.uit.edu.vn`, provide a new UIT API key through the environment of the Compose command. Only the agent worker receives the key. The overlay adds worker egress, so run it on a host where outbound access follows your UIT network policy.
+
+```powershell
+$env:UIT_LLM_API_KEY = Read-Host 'UIT API key' -MaskInput
+docker compose --env-file .env -f deploy/compose/compose.yml -f deploy/compose/uit.yml up --build -d --wait
+Remove-Item Env:UIT_LLM_API_KEY
+```
+
+Choose **UIT Gemma 4 26B-A4B**, **UIT Qwen3.8-27B**, or **Local rules** in **Start investigation** or **ChatOps**. The selected UIT model summarizes approved numeric and categorical evidence from the current job. Local rules run when UIT is unreachable or the job lacks shareable evidence. Docker Desktop must resolve and reach UIT from the worker itself.
+
 ### Sandbox remediation
 
 An administrator activates a policy for specific discovered Deployments in **Approvals → Configure sandbox policy**. Deployments need the `opspilot.io/restart-allowed=true` label. The operator triages the incident, selects supporting evidence, and submits a proposal. Another authorized approver reviews the immutable target and approves or rejects it. Verification records three observation windows. A passed verification sets the incident to Resolved and leaves closure to the operator.

@@ -313,9 +313,62 @@ def providers(admin: Client, root: Path) -> None:
     print("TC-17: provider-backed replies cite evidence restricted to the conversation owner")
 
 
+def assessment_models(admin: Client, source: Path, enabled: bool) -> None:
+    env = json.loads((source / "state.json").read_text(encoding="utf-8"))["a"]
+    Client().request("/agent/models", 401)
+    models = ["gemma-4-26b", "qwen3.8-27b"]
+    assert admin.request("/agent/models", 200) == {
+        "models": ["local-deterministic", *(models if enabled else [])],
+    }
+    incident = create_incident(admin, env, "UIT assessment with no shareable evidence")
+    path = f"/incidents/{incident['id']}/investigations"
+    if not enabled:
+        admin.request(
+            path,
+            422,
+            method="POST",
+            body={"model": models[0]},
+            idempotency_key=uuid4().hex,
+            code="ASSESSMENT_MODEL_DISABLED",
+        )
+        assert admin.request(f"/incidents/{incident['id']}", 200)["status"] == "OPEN"
+        return
+    key = uuid4().hex
+    accepted = admin.request(
+        path, 202, method="POST", body={"model": models[0]}, idempotency_key=key
+    )
+    admin.request(
+        path,
+        409,
+        method="POST",
+        body={"model": models[1]},
+        idempotency_key=key,
+        code="IDEMPOTENCY_CONFLICT",
+    )
+    completed = wait_run(admin, accepted["id"], "SUCCEEDED")
+    assert completed["assessment_model"] == "local-deterministic"
+    assert any("No shareable" in item for item in completed["rca"]["missing_evidence"])
+    conversation = chat(admin, env, "UIT selection fallback")
+    messages = f"/chat/sessions/{conversation['id']}/messages"
+    queued = admin.request(
+        messages,
+        202,
+        method="POST",
+        body={"text": "Review readiness", "model": models[1]},
+        idempotency_key=uuid4().hex,
+    )
+    reply = wait_message(admin, conversation["id"], queued["id"], "SUCCEEDED")
+    assert "Assessment model · local-deterministic" in reply["text"]
+    job = admin.request(f"/jobs/{queued['id']}", 200)
+    assert job["result"]["checkpoint"]["assessment_model_requested"] == models[1]
+    print("UIT: opt-in model selection, idempotency binding and isolated local assessment fallback")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("phase", choices=["prepare", "complete", "providers"])
+    parser.add_argument(
+        "phase", choices=["prepare", "complete", "providers", "models-disabled", "models-enabled"]
+    )
     phase = parser.parse_args().phase
     admin = Client()
     admin.login(ADMIN, os.environ["OPSPILOT_TEST_ADMIN_PASSWORD"])
@@ -323,8 +376,12 @@ def main() -> None:
         providers(admin, Path(os.environ["OPSPILOT_M2_FIXTURES"]))
     elif phase == "prepare":
         isolated_prepare(admin, Path(os.environ["OPSPILOT_M3_FIXTURES"]))
-    else:
+    elif phase == "complete":
         isolated_complete(admin, Path(os.environ["OPSPILOT_M3_FIXTURES"]))
+    else:
+        assessment_models(
+            admin, Path(os.environ["OPSPILOT_M3_FIXTURES"]), phase == "models-enabled"
+        )
 
 
 if __name__ == "__main__":
