@@ -18,12 +18,17 @@ from opspilot.modules.agents.service import finish, may_operate
 from opspilot.modules.identity.models import Environment, Project
 from opspilot.modules.incidents.models import JOB_TYPE, Alert, Incident, Outbox
 from opspilot.modules.integrations.models import Integration, Job
+from opspilot.modules.performance.models import EXECUTE_TEST, PERFORMANCE_STREAM
 from opspilot.modules.remediation.models import EXECUTE, VERIFY
 
 logger = logging.getLogger(__name__)
 STREAM = "opspilot:incident-events"
 AGENT_STREAM = "opspilot:agent-jobs"
-REMEDIATION_STREAMS = {EXECUTE: "opspilot:executor", VERIFY: "opspilot:verification"}
+REMEDIATION_STREAMS = {
+    EXECUTE: "opspilot:executor",
+    VERIFY: "opspilot:verification",
+    EXECUTE_TEST: PERFORMANCE_STREAM,
+}
 
 
 async def claim(engine: AsyncEngine) -> tuple[UUID, datetime] | None:

@@ -13,6 +13,8 @@ import { IncidentDetail, Incidents } from '../features/incidents/Incidents';
 import { Integrations } from '../features/integrations/Integrations';
 import { Resources } from '../features/integrations/Resources';
 import { Overview } from '../features/overview/Overview';
+import { Performance } from '../features/performance/Performance';
+import { Scaling } from '../features/performance/Scaling';
 import {
   Approvals,
   IncidentReport,
@@ -66,8 +68,49 @@ function SignedIn({ session }: { session: Session }) {
   const remediationPage =
     /^\/(approvals|verifications|reports)\/([0-9a-f-]{36})$/i.exec(path);
   const remediationId = remediationPage?.[2];
+  const perfId = /^\/performance\/([0-9a-f-]{36})$/i.exec(path)?.[1];
   let content;
   switch (path) {
+    case '/performance':
+    case '/performance/new':
+    case perfId ? path : undefined:
+    case '/scaling': {
+      const environment = scope.environment;
+      if (!environment) {
+        content = (
+          <div className="panel">
+            <p>Select an environment in the top bar.</p>
+          </div>
+        );
+      } else if (path === '/scaling') {
+        content = (
+          <Scaling
+            key={environment.id}
+            environment={environment}
+            userId={session.user.id}
+            timezone={timezone}
+          />
+        );
+      } else {
+        content = (
+          <Performance
+            key={environment.id + (perfId ?? '')}
+            id={perfId}
+            create={path === '/performance/new'}
+            environment={environment}
+            session={session}
+            timezone={timezone}
+            admin={scope.admin}
+            operator={Boolean(role && role !== 'VIEWER')}
+            approver={
+              role === 'APPROVER' ||
+              (scope.admin && Boolean(membershipRecord?.can_approve))
+            }
+          />
+        );
+      }
+      break;
+    }
     case '/cache': {
       content = scope.environment ? (
         <CacheAnalytics

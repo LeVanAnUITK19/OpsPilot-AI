@@ -238,6 +238,11 @@ async def plan(
     async with AsyncSession(engine) as db, db.begin():
         await active(db, task)
         prompt = task.question.lower()
+        performance = re.search(
+            r"\bperformance run:\s*([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\b", prompt
+        )
+        if performance:
+            return [Call("get_performance_result", UUID(performance[1]), task.window)], []
         if cache_enabled and re.search(r"\b(?:redis|cache|cdn|cloudflare)\b", prompt):
             layer = "CDN" if re.search(r"\b(?:cdn|cloudflare)\b", prompt) else "REDIS"
             return [Call("query_cache_metrics", None, task.window, layer)], []
@@ -499,7 +504,10 @@ def chat_reply(state: GraphState, rca: RCA) -> str:
     parts = [rca.summary, *(item.statement for item in rca.hypotheses), rca.impact]
     if rca.missing_evidence:
         parts.append("Missing evidence: " + "; ".join(rca.missing_evidence))
-    if any("cache_layer" in item.reading.content for item in state["observations"]):
+    if any(
+        {"cache_layer", "performance_run_id"} & item.reading.content.keys()
+        for item in state["observations"]
+    ):
         parts.extend(rca.recommendations)
     parts.extend(f"Evidence {id}" for id in references)
     return "\n".join(parts)

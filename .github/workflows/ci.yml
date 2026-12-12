@@ -166,7 +166,7 @@ jobs:
         run: |
           helm lint deploy/helm/opspilot
           helm template opspilot deploy/helm/opspilot --namespace opspilot >/dev/null
-      - name: Verify providers, scoped restart, recovery and local Helm
+      - name: Verify providers, scoped restart, cache analytics, k6 and HPA
         run: bash tests/smoke/provider-stack.sh
 
   security:
@@ -190,8 +190,9 @@ jobs:
         run: |
           docker compose build --pull api web postgres
           docker compose pull redis
+          docker build --pull --target performance-runner -t opspilot-performance-runner:m7 apps/backend
           mkdir -p "$RUNNER_TEMP/image-scan/cache"
-          images=$(docker compose config --images | sort -u)
+          images=$( { docker compose config --images; echo opspilot-performance-runner:m7; } | sort -u)
           scan_status=0
           while IFS= read -r image; do
             echo "Scanning $image"

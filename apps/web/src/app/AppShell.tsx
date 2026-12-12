@@ -1,6 +1,8 @@
 import {
   Activity,
   Database,
+  Gauge,
+  ChartNoAxesCombined,
   Folders,
   ClipboardList,
   Siren,
@@ -41,6 +43,12 @@ function PrimaryNavigation({
     { href: '/chat', label: 'ChatOps', icon: MessageSquare },
     { href: '/approvals', label: 'Approvals', icon: ShieldCheck },
     { href: '/cache', label: 'Cache analytics', icon: Database },
+    { href: '/performance', label: 'Performance Lab', icon: Gauge },
+    {
+      href: '/scaling',
+      label: 'Scaling evaluation',
+      icon: ChartNoAxesCombined,
+    },
     ...(onboarding
       ? [{ href: '/onboarding', label: 'Set up workspace', icon: Folders }]
       : []),

@@ -107,6 +107,18 @@ For Cloudflare, provision a zone-specific **Analytics Read** token and bind its 
 
 The cache page supports time windows from two minutes through six hours within the previous 31 days, subject to provider retention. Cache analysis in ChatOps uses its recent 15-minute window. The local assessment reports evidence gaps and offers advisory recommendations. [Connector policy example](examples/cache-connector-policy.json)
 
+### Performance Lab and Scaling
+
+Use `deploy/compose/performance.yml` with the base Compose file to opt in to the lab. Provision `PERFORMANCE_POLICY_DIR/targets.json`, the TLS trust bundle referenced by that policy and `PERFORMANCE_PROOF_DIR` out of band. Set `PERFORMANCE_SANDBOX_SUBNET` to an unused private subnet. Attach only an approved sandbox workload to the runner's internal network. Assign the workload the fixed address in policy and have its TLS endpoint return the ownership proof at `/.well-known/opspilot-sandbox`. Use a dedicated read-only application path for measurement. [Policy example](examples/performance-targets.json)
+
+Register the allowlisted target in **Performance Lab** and verify it. Each environment needs an active policy. The operator previews a fixed profile and threshold values. A different authorized approver reviews the configuration hash before work is queued. Ownership verification lasts 24 hours and approval lasts 15 minutes. The runner is local, has no database or connector credentials, and receives database-backed authorization pulses over a private Unix socket. It permits TLS requests only to the approved path and checks health on each response. Profile rates are 1–4 scheduled requests per second and the deployment can set lower budgets. Revocation, cancellation, a missing pulse, and a health failure stop new workload requests.
+
+The run report separates completion from SLO status. It includes measured latency, throughput, request/error counts, dropped iterations and partial results. Comparison checks target version, profile, duration, thresholds, deployment revision, dataset, runner class and cache state. ChatOps reads finished reports and scoped Kubernetes evidence. It gives advisory findings.
+
+To capture HPA observations, bind the read-only Kubernetes integration, namespace, HPA and Deployment UIDs in the target policy. Give the performance controller credentials for that connector and permit GET for those named objects. The runner never receives those credentials. Scaling shows the desired/current/ready timeline, sampled CPU or memory utilization when available, and any observed time from replica demand to an increase in ready replicas. Reported timing depends on the sampling interval.
+
+Run `bash tests/smoke/provider-stack.sh --performance-only` with Docker on a disposable Linux amd64 host to exercise the sandbox runner and HPA queries. The full provider CI uses the same fixture. [Grafana k6 options](https://grafana.com/docs/k6/latest/using-k6/k6-options/reference/)
+
 ### Development checks
 
 Use Python 3.13 and `uv` for the backend. Use the Node version in `apps/web/.node-version` for the frontend. `make check-backend` and `make check-web` run the local gates. On Windows without Make, run the individual commands from the appropriate app directory.

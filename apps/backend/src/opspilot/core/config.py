@@ -27,6 +27,9 @@ class Settings(BaseSettings):
     executor_secret_ref: str | None = None
     verification_interval_seconds: int = Field(default=15, ge=5, le=60)
     cache_analytics_enabled: bool = False
+    performance_enabled: bool = False
+    performance_socket: Path | None = None
+    performance_policy_file: Path | None = None
 
     @field_validator("public_origin")
     @classmethod

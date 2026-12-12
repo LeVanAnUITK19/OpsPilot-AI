@@ -237,7 +237,12 @@ function Question({
   onSent: () => Promise<void>;
 }) {
   const [text, setText] = useState(() => {
-    const topic = new URLSearchParams(window.location.search).get('cache');
+    const params = new URLSearchParams(window.location.search);
+    const run = params.get('performance');
+    if (run && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(run)) {
+      return 'Performance run: ' + run;
+    }
+    const topic = params.get('cache');
     if (topic === 'CDN')
       return 'What does the recent CDN cache telemetry show?';
     if (topic === 'REDIS')

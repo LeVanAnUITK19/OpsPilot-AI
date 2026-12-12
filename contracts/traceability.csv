@@ -38,15 +38,15 @@ FR-CACHE-02,P1,M6,Hit ratio,TC-CACHE-02,hits/(hits+misses) trong cùng scope/win
 FR-CACHE-03,P1,M6,CDN analytics,TC-CACHE-03,"Cloudflare connector read-only theo zone được cấp; cache status, origin request/bytes nếu API/gói hỗ trợ.",PARTIAL
 FR-CACHE-04,P1,M6,Evictions and latency,TC-CACHE-04,"Redis exporter/approved provider metrics: evictions, expirations, memory, latency nếu có; không đọc key values.",PASS
 FR-CACHE-05,P1,M6,AI cache recommendation,TC-CACHE-05,"Correlate hit ratio, origin latency, DB query metrics; hypothesis evidence, no automatic TTL changes.",PASS
-FR-PERF-01,P1,M7,Test profile,TC-PERF-01,"Operator chọn registered target, fixed scenario template, bounded VU/duration, thresholds; không arbitrary script/URL.",NOT_RUN
-FR-PERF-02,P1,M7,Target authorization,TC-PERF-02,"Admin đăng ký sandbox target do mình kiểm soát, verify ownership and network allowlist; expires/revocable; no public/production target in baseline.",NOT_RUN
-FR-PERF-03,P1,M7,Controlled execution,TC-PERF-03,"Approver độc lập duyệt immutable test config; isolated runner revalidates target/policy, budget and single run per env; no AI initiation.",NOT_RUN
-FR-PERF-04,P1,M7,Monitoring results,TC-PERF-04,"Polling progress; record requested/actual load, throughput, errors, P50/P95/P99, duration, generator saturation and SLO pass/fail.",NOT_RUN
-FR-PERF-05,P1,M7,Cancellation and limits,TC-PERF-05,"Kill switch, timeout, bounded requests/resources, abort on health guardrail; revoked target stops future calls; partial result labeled.",NOT_RUN
-FR-PERF-06,P1,M7,Comparison,TC-PERF-06,Compare runs only comparable environment/config/workload/window/cache state; differences disclosed; no false improvement claim.,NOT_RUN
-FR-PERF-07,P1,M7,AI bottleneck analysis,TC-PERF-07,Read-only summary + observed infra time series and evidence; distinguish correlation and cause; no run execution tool.,NOT_RUN
-FR-SCALE-01,P1,M7,Scaling telemetry,TC-SCALE-01,"K8s HPA desired/current replicas, conditions, CPU/memory if available; AWS ASG later read-only.",NOT_RUN
-FR-SCALE-02,P1,M7,Scaling evaluation,TC-SCALE-02,"Correlate approved test run with scaling timeline, stabilization, error rate; no guarantee of scaling; no auto changes.",NOT_RUN
+FR-PERF-01,P1,M7,Test profile,TC-PERF-01,"Operator chọn registered target, fixed scenario template, bounded VU/duration, thresholds; không arbitrary script/URL.",PASS
+FR-PERF-02,P1,M7,Target authorization,TC-PERF-02,"Admin đăng ký sandbox target do mình kiểm soát, verify ownership and network allowlist; expires/revocable; no public/production target in baseline.",PASS
+FR-PERF-03,P1,M7,Controlled execution,TC-PERF-03,"Approver độc lập duyệt immutable test config; isolated runner revalidates target/policy, budget and single run per env; no AI initiation.",PASS
+FR-PERF-04,P1,M7,Monitoring results,TC-PERF-04,"Polling progress; record requested/actual load, throughput, errors, P50/P95/P99, duration, generator saturation and SLO pass/fail.",PASS
+FR-PERF-05,P1,M7,Cancellation and limits,TC-PERF-05,"Kill switch, timeout, bounded requests/resources, abort on health guardrail; revoked target stops future calls; partial result labeled.",PASS
+FR-PERF-06,P1,M7,Comparison,TC-PERF-06,Compare runs only comparable environment/config/workload/window/cache state; differences disclosed; no false improvement claim.,PASS
+FR-PERF-07,P1,M7,AI bottleneck analysis,TC-PERF-07,Read-only summary + observed infra time series and evidence; distinguish correlation and cause; no run execution tool.,PASS
+FR-SCALE-01,P1,M7,Scaling telemetry,TC-SCALE-01,"K8s HPA desired/current replicas, conditions, CPU/memory if available; AWS ASG later read-only.",PASS
+FR-SCALE-02,P1,M7,Scaling evaluation,TC-SCALE-02,"Correlate approved test run with scaling timeline, stabilization, error rate; no guarantee of scaling; no auto changes.",PASS
 FR-SEC-01,P1,M8,Security event ingest,TC-SEC-01,"Read-only WAF/edge provider event or synthetic replay; record provenance, event time, classification and blocked/allowed status; mask sensitive fields.",NOT_RUN
 FR-SEC-02,P1,M8,Traffic anomaly,TC-SEC-02,Compare equivalent time windows and baseline; insufficient baseline → unknown; annotate known test/deploy/campaign events.,NOT_RUN
 FR-SEC-03,P1,M8,Suspected DDoS analysis,TC-SEC-03,Evidence-based suspected/confirmed-by-provider/benign/inconclusive; traffic spike alone not confirmation; no attack generation.,NOT_RUN

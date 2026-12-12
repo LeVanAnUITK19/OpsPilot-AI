@@ -11,7 +11,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M4 | Agent, evidence, ChatOps | VERIFIED | Isolated queue and scope tests passed locally. [Provider CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48799693481/job/150034096424) verified Kubernetes, Prometheus and Loki evidence, RCA citations and ChatOps isolation. |
 | M5 | Approval, restart, verification, local Helm, R1 gates | VERIFIED | Isolated Helm and approved Kubernetes restart passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48819047017) passed all five jobs. |
 | M6 | Cache/CDN analytics | VERIFIED | Isolated Redis and CDN fixture passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48825539239) passed all five jobs. Live Cloudflare zone verification pending. |
-| M7 | Performance Lab + scaling | NOT_STARTED | — |
+| M7 | Performance Lab + scaling | IN_PROGRESS | Isolated k6, cancellation, comparisons and live HPA samples passed. Hosted CI pending. |
 | M8 | Defensive security, optional AWS/GitHub/runbook | NOT_STARTED | — |
 | M9 | Optional cloud deployment, release, portfolio | NOT_STARTED | — |
 
@@ -177,3 +177,23 @@ The Compose provider suite verifies remediation against a sandbox fixture in k3d
 ### Provider coverage
 
 Redis and Prometheus were verified locally. Cloudflare coverage uses a synthetic TLS fixture and zone-scope tests. Verification against a live Cloudflare zone and that zone's plan entitlements remains pending.
+
+## M7 Performance Lab and scaling evaluation
+
+**Branch** `feature/performance-lab`, based on verified M6 commit `a273f7f` while M6 is outside `main`.
+
+- FR-PERF-01 through FR-PERF-03. The Performance API registers server-allowlisted sandbox targets and verifies endpoint ownership. It queues approved immutable requests through the transactional outbox. The controller checks current target, policy and actor grants before dispatch and periodically during execution.
+- FR-PERF-04 / FR-PERF-05. The internal k6 runner uses a pinned runtime, a fixed scenario, enforced request budgets and a private control socket. The run tracks measurements and cancellation separately from its SLO outcome.
+- FR-PERF-06 / FR-PERF-07. The comparison discloses incompatible run conditions, and ChatOps reads final scoped measurements as evidence.
+- FR-SCALE-01 / FR-SCALE-02. The controller captures Kubernetes HPA and Deployment samples bound to their configured UIDs. Scaling aligns those samples with the approved run, records observable replica changes and reports coverage gaps.
+- Additive migration `0008_performance` follows the canonical target, run and decision schemas.
+
+### Verification
+
+- Local Ruff formatting and lint, `mypy src migrations tests` (83 source files), `pytest -p no:cacheprovider --basetemp <isolated-directory>` (30 tests), OpenAPI validation, generated API client check, Prettier, ESLint, TypeScript, `npm test` (3 tests) and Vite build passed.
+- Local `bash tests/smoke/provider-stack.sh --performance-only` passed E2E-18 through E2E-22 in disposable WSL Docker and k3d. It verified real k6 results and independent approval, rejected production scope and mismatched DNS, confirmed the redirect trap received no traffic, stopped on health failure, cancellation and target revocation, validated comparable and incompatible runs, and checked actual Kubernetes HPA observations, missing data and ChatOps evidence.
+- Initial isolated runs found a YAML mount parsing error and a race when the runner closed its socket after sending the result. The fixed runner used a bounded summary file and waited for the controller to consume its terminal frame; the isolated retry passed. The sandbox database accepted `0008_performance` and Alembic metadata matched.
+
+### Coverage
+
+The k3d fixture supplied real HPA status and Deployment replica readings. It did not provide CPU/memory utilization or trigger a metrics-driven scale-out. Scale timing and stabilization were exercised with a deterministic timeline. Live autoscaling effectiveness is unmeasured.

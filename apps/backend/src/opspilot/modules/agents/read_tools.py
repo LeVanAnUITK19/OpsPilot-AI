@@ -20,6 +20,7 @@ from opspilot.modules.analytics.cache import Layer, cache_analytics, valid_windo
 from opspilot.modules.incidents.schemas import Window
 from opspilot.modules.integrations.models import Integration, Mapping, Resource
 from opspilot.modules.integrations.service import active_reference, target_config
+from opspilot.modules.performance.models import Run
 
 Tool = Literal[
     "get_resource_health",
@@ -28,6 +29,7 @@ Tool = Literal[
     "query_metrics",
     "query_logs",
     "query_cache_metrics",
+    "get_performance_result",
 ]
 
 METRICS = {
@@ -77,6 +79,8 @@ class Call:
     def args(self) -> dict[str, object]:
         if self.name == "query_cache_metrics":
             return {"layer": self.template, "window": self.window.model_dump(mode="json")}
+        if self.name == "get_performance_result":
+            return {"run_id": str(self.resource_id)}
         args: dict[str, object] = {"resource_id": str(self.resource_id)}
         if self.name in {"get_kubernetes_events", "query_metrics", "query_logs"}:
             args["window"] = self.window.model_dump(mode="json")
@@ -487,6 +491,38 @@ async def loki_read(client: Reader, labels: dict[str, str], call: Call) -> Readi
 
 
 async def execute(db: AsyncSession, policy: Policy, env: UUID, call: Call) -> Reading:
+    if call.name == "get_performance_result":
+        row = await db.scalar(
+            select(Run).where(
+                Run.id == call.resource_id,
+                Run.environment_id == env,
+                Run.state.in_(("SUCCEEDED", "FAILED", "ABORTED", "CANCELLED")),
+            )
+        )
+        if row is None:
+            return reading("Performance Lab", {}, "No recorded test result exists in this scope.")
+        measurements = row.result or {}
+        return reading(
+            "Performance Lab",
+            {
+                "performance_run_id": str(row.id),
+                "state": row.state,
+                "slo": row.slo_result,
+                **{
+                    key: measurements.get(key)
+                    for key in (
+                        "p95_ms",
+                        "error_rate",
+                        "completed_requests",
+                        "dropped_iterations",
+                        "scaling",
+                        "partial",
+                    )
+                },
+            },
+            "Read recorded k6 metrics and aligned Kubernetes observations.",
+            observed_at=row.finished_at,
+        )
     if call.name == "query_cache_metrics":
         if call.template not in {"REDIS", "CDN"} or not valid_window(
             call.window, datetime.now(UTC)

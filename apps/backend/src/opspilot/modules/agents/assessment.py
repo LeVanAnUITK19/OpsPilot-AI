@@ -83,6 +83,41 @@ class LocalAssessment:
         cache = next((item for item in observed if "cache_layer" in item.reading.content), None)
         if cache is not None:
             return cache_assessment(cache)
+        performance = next(
+            (item for item in observed if "performance_run_id" in item.reading.content), None
+        )
+        if performance is not None:
+            data = performance.reading.content
+            p95, dropped = data.get("p95_ms"), data.get("dropped_iterations")
+            saturated = isinstance(dropped, int | float) and dropped > 0
+            hypotheses = (
+                [
+                    Hypothesis(
+                        statement="Dropped iterations may indicate insufficient VUs or time.",
+                        confidence="low",
+                        supporting_evidence_ids=[performance.id],
+                        contradicting_evidence_ids=[],
+                    )
+                ]
+                if saturated
+                else []
+            )
+            scaling = data.get("scaling")
+            missing = []
+            if not isinstance(scaling, dict) or scaling.get("peak_ready_replicas") is None:
+                missing.append("Aligned HPA and deployment replica observations")
+            return RCA(
+                status="PARTIAL" if hypotheses else "INCONCLUSIVE",
+                summary=f"The recorded run had p95 latency of {p95:.1f} ms."
+                if isinstance(p95, int | float)
+                else "The recorded run has no measured p95 latency.",
+                impact="Application impact beyond this sandbox run is unknown.",
+                hypotheses=hypotheses,
+                missing_evidence=missing,
+                recommendations=[
+                    "Review replica readiness and generator saturation in the same window."
+                ],
+            )
         oom = []
         not_ready = []
         failed_logs = []

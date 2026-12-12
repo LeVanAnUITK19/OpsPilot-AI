@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 export COMPOSE_FILE=deploy/compose/compose.yml:tests/fixtures/providers/compose.yml:tests/fixtures/providers/remediation-compose.yml:tests/fixtures/providers/cache-compose.yml
+COMPOSE_FILE+=:deploy/compose/performance.yml:tests/fixtures/providers/performance-compose.yml
 export CACHE_ANALYTICS_ENABLED=true
 export COMPOSE_PROJECT_NAME=opspilot-m2-ci
 export WEB_PORT=18082
@@ -17,6 +18,12 @@ export OPSPILOT_M2_FIXTURES OPSPILOT_EXEC_FIXTURES OPSPILOT_M6_FIXTURES
 OPSPILOT_M2_FIXTURES=$(mktemp -d)
 OPSPILOT_EXEC_FIXTURES=$(mktemp -d)
 OPSPILOT_M6_FIXTURES=$(mktemp -d)
+export PERFORMANCE_POLICY_DIR PERFORMANCE_PROOF_DIR OPSPILOT_M7_TARGET
+export PERFORMANCE_SANDBOX_SUBNET=172.30.97.0/24
+PERFORMANCE_POLICY_DIR=$(mktemp -d)
+PERFORMANCE_PROOF_DIR=$(mktemp -d)
+OPSPILOT_M7_TARGET=$(mktemp -d)
+chmod 0755 "$PERFORMANCE_POLICY_DIR" "$PERFORMANCE_PROOF_DIR" "$OPSPILOT_M7_TARGET"
 chmod 0755 "$OPSPILOT_M2_FIXTURES"
 chmod 0755 "$OPSPILOT_EXEC_FIXTURES"
 chmod 0755 "$OPSPILOT_M6_FIXTURES"
@@ -29,7 +36,7 @@ node="k3d-opspilot-m2-server-0"
 cleanup() {
   local result=$?
   if [[ $result -ne 0 ]]; then
-    docker compose logs --tail=30 api connector_worker m2-loki m2-prometheus || true
+    docker compose logs --tail=25 api connector_worker performance_runner performance_controller m7-target || true
   fi
   if [[ -x "$tool" ]]; then
     KUBECONFIG="$OPSPILOT_M2_FIXTURES/kubeconfig" "$tool" cluster delete "$cluster" || true
@@ -39,11 +46,22 @@ cleanup() {
   rm -f -- "$OPSPILOT_EXEC_FIXTURES"/{policy.json,executor,kube-ca.crt,password}
   rm -f -- "$OPSPILOT_M2_FIXTURES"/{cache-ca.crt,cache-cdn}
   rm -f -- "$OPSPILOT_M6_FIXTURES"/{ca.crt,server.key,token}
+  rm -f -- "$PERFORMANCE_POLICY_DIR"/{ca.crt,targets.json,next.json}
+  rm -f -- "$PERFORMANCE_PROOF_DIR/proof" "$OPSPILOT_M7_TARGET"/{tls.crt,tls.key,proof}
   rmdir -- "$OPSPILOT_M2_FIXTURES"
   rmdir -- "$OPSPILOT_EXEC_FIXTURES"
   rmdir -- "$OPSPILOT_M6_FIXTURES"
+  rmdir -- "$PERFORMANCE_POLICY_DIR" "$PERFORMANCE_PROOF_DIR" "$OPSPILOT_M7_TARGET"
 }
 trap cleanup EXIT
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=m7-target' \
+  -addext 'subjectAltName=DNS:m7-target' \
+  -keyout "$OPSPILOT_M7_TARGET/tls.key" -out "$OPSPILOT_M7_TARGET/tls.crt" >/dev/null 2>&1
+chmod 0644 "$OPSPILOT_M7_TARGET/tls.key"
+printf '%s' "$(openssl rand -hex 24)" > "$PERFORMANCE_PROOF_DIR/proof"
+cp "$PERFORMANCE_PROOF_DIR/proof" "$OPSPILOT_M7_TARGET/proof"
+cp "$OPSPILOT_M7_TARGET/tls.crt" "$PERFORMANCE_POLICY_DIR/ca.crt"
+printf '[]' > "$PERFORMANCE_POLICY_DIR/targets.json"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=m6-telemetry' \
   -addext 'subjectAltName=DNS:m6-telemetry' \
   -keyout "$OPSPILOT_M6_FIXTURES/server.key" -out "$OPSPILOT_M6_FIXTURES/ca.crt" >/dev/null 2>&1
@@ -87,6 +105,29 @@ docker compose exec -T api python - < tests/smoke/seed_providers.py
 printf '%s\n' "$OPSPILOT_TEST_ADMIN_PASSWORD" | docker compose run --rm -T migrate \
   python -m opspilot.modules.identity.bootstrap --workspace 'Providers CI' --email m1-admin@example.com --password-stdin
 python3 tests/smoke/connectors.py
+m7_checks() {
+  docker compose up --build -d performance_controller performance_runner m7-target
+  docker exec -i "$node" kubectl apply -f - < tests/fixtures/providers/performance-hpa.yml
+  docker exec "$node" kubectl -n demo-a rollout status deployment/m7-scale --timeout=90s
+  export OPSPILOT_M7_DEPLOY_UID OPSPILOT_M7_HPA_UID
+  OPSPILOT_M7_DEPLOY_UID=$(docker exec "$node" kubectl -n demo-a get deployment m7-scale -o 'jsonpath={.metadata.uid}')
+  OPSPILOT_M7_HPA_UID=$(docker exec "$node" kubectl -n demo-a get hpa m7-scale -o 'jsonpath={.metadata.uid}')
+  for _ in {1..12}; do
+    if docker compose exec -T performance_runner test -S /runner-control/runner.sock; then
+      break
+    fi
+    sleep 1
+  done
+  python3 tests/smoke/performance.py
+  if docker compose logs --no-color m7-target | grep -F 'GET /forbidden '; then
+    echo 'The runner followed an unauthorized redirect.'
+    exit 1
+  fi
+}
+if [[ "${1:-}" == '--performance-only' ]]; then
+  m7_checks
+  exit
+fi
 python3 tests/smoke/agents.py providers
 python3 tests/smoke/remediation.py prepare
 docker exec "$node" kubectl -n demo-a annotate deployment/restart-fixture fixture.opspilot.io/revision=changed
@@ -142,6 +183,7 @@ SELECT count(DISTINCT integration_id) FROM analytics_snapshots WHERE kind = 'CAC
 SQL
 )
 [[ "$snapshots" == '2' ]]
+m7_checks
 docker exec "$node" kubectl -n demo-a delete deployment sample
 python3 tests/smoke/connectors.py --after-delete
 docker compose stop connector_worker

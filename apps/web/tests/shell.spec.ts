@@ -270,4 +270,23 @@ test('an incident can be investigated and closed, and ChatOps answers within its
     path: testInfo.outputPath('cache-analytics-disabled.png'),
     fullPage: true,
   });
+  await page
+    .getByRole('link', { name: 'Performance Lab', exact: true })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: 'Performance Lab' }),
+  ).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText(
+    'Performance Lab is disabled',
+  );
+  await page
+    .getByRole('link', { name: 'Scaling evaluation', exact: true })
+    .click();
+  await expect(
+    page.getByText('No aligned HPA samples for this window.'),
+  ).toBeVisible();
+  await page.screenshot({
+    path: testInfo.outputPath('scaling-unavailable.png'),
+    fullPage: true,
+  });
 });

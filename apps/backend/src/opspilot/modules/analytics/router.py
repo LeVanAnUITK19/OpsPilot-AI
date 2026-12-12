@@ -14,8 +14,22 @@ from opspilot.modules.identity.auth import Authenticated, Db
 from opspilot.modules.incidents.schemas import Window
 from opspilot.modules.integrations.router import ConnectorPolicy
 from opspilot.modules.integrations.service import scoped
+from opspilot.modules.performance.scaling import for_window
+from opspilot.modules.performance.schemas import Scaling
 
 router = APIRouter(tags=["analytics"])
+
+
+@router.get("/analytics/scaling", operation_id="get_analytics_scaling")
+async def scaling(
+    environment_id: UUID, start: AwareDatetime, end: AwareDatetime, actor: Authenticated, db: Db
+) -> Scaling:
+    await scoped(db, actor.user.id, environment_id)
+    window = Window(start=start.astimezone(UTC), end=end.astimezone(UTC))
+    now = datetime.now(UTC)
+    if end - start > timedelta(hours=6) or end > now + timedelta(minutes=1):
+        raise ApiError(422, "INVALID_WINDOW", "Use a historical window of up to six hours.")
+    return await for_window(db, environment_id, window)
 
 
 async def limit_reads(request: Request, env: UUID, layer: Layer, now: datetime) -> None:

@@ -1,0 +1,17 @@
+[
+  {
+    "environment_id": "00000000-0000-4000-8000-000000000001",
+    "reference": "internal-demo",
+    "origin": "https://demo-performance.internal:8443",
+    "path": "/workload",
+    "address": "172.30.97.10",
+    "ownership_file": "internal-demo",
+    "ca_file": "/performance-policy/ca.crt",
+    "max_rps": 4,
+    "max_requests": 120,
+    "workload_revision": "demo-v1",
+    "dataset": "fixtures-v1",
+    "runner_class": "local-container",
+    "cache_state": "warm"
+  }
+]

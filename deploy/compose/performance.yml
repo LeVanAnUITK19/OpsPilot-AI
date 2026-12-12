@@ -1,0 +1,65 @@
+# Opt-in overlay. The approved target is the only workload on the runner's network.
+x-control-env: &control-env
+  PERFORMANCE_ENABLED: "true"
+  PERFORMANCE_POLICY_FILE: /performance-policy/targets.json
+  PERFORMANCE_SOCKET: /runner-control/runner.sock
+
+services:
+  api:
+    environment: *control-env
+    volumes:
+      - ${PERFORMANCE_POLICY_DIR:?Set the performance policy directory}:/performance-policy:ro
+      - runner-control:/runner-control
+  performance_controller:
+    image: opspilot-backend:m2
+    pull_policy: never
+    command: ['python', '-m', 'opspilot.modules.performance.controller']
+    environment:
+      <<: *control-env
+      POSTGRES_DB: ${POSTGRES_DB:-opspilot}
+      POSTGRES_USER: ${POSTGRES_USER:-opspilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - ${PERFORMANCE_POLICY_DIR:?Set the performance policy directory}:/performance-policy:ro
+      - runner-control:/runner-control
+    networks: [data]
+    restart: unless-stopped
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+  performance_runner:
+    image: opspilot-performance-runner:m7
+    build:
+      context: ../../apps/backend
+      target: performance-runner
+    environment:
+      PERFORMANCE_POLICY_FILE: /performance-policy/targets.json
+      PERFORMANCE_PROOF_DIR: /performance-proof
+      PERFORMANCE_SOCKET: /runner-control/runner.sock
+    volumes:
+      - ${PERFORMANCE_POLICY_DIR:?Set the performance policy directory}:/performance-policy:ro
+      - ${PERFORMANCE_PROOF_DIR:?Set the sandbox ownership directory}:/performance-proof:ro
+      - runner-control:/runner-control
+    networks: [performance_target]
+    restart: unless-stopped
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m']
+    cpus: 0.5
+    mem_limit: 192m
+    pids_limit: 48
+
+networks:
+  performance_target:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${PERFORMANCE_SANDBOX_SUBNET:?Reserve a dedicated private sandbox subnet}
+
+volumes:
+  runner-control:
