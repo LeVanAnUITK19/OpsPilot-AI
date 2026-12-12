@@ -119,6 +119,31 @@ To capture HPA observations, bind the read-only Kubernetes integration, namespac
 
 Run `bash tests/smoke/provider-stack.sh --performance-only` with Docker on a disposable Linux amd64 host to exercise the sandbox runner and HPA queries. The full provider CI uses the same fixture. [Grafana k6 options](https://grafana.com/docs/k6/latest/using-k6/k6-options/reference/)
 
+### Security Center and runbooks
+
+Opt in individually with `SECURITY_CENTER_ENABLED`, `RUNBOOKS_ENABLED`, `AWS_READ_ENABLED`, and `GITHUB_READ_ENABLED`. The matching Helm values are `securityCenterEnabled`, `runbooksEnabled`, `awsReadEnabled`, and `githubReadEnabled`. Add each approved connector to the server policy before registering it in **Integrations**. Keep its credential in the mounted connector vault.
+
+For Cloudflare WAF, set `waf: true` and bind a single zone ID and a zone-specific Analytics Read token to the environment. The collector checks the zone's capabilities before reading aggregate WAF matches and request counts. Provider-confirmed classification requires a terminating Cloudflare Layer 7 DDoS signal. An increase in traffic alone is inconclusive. The baseline needs at least three matching 15-minute windows from the preceding four weeks.
+
+Run the following with Compose shell access and an active workspace administrator authorized for the chosen integration. Replay accepts at most 100 recorded aggregate windows in a JSON array up to 256 KiB. Windows are completed UTC 15-minute slots from the past 35 days. Each sample has `observed_at` and `requests`, plus optional `matches`, `action`, and `context` fields. Use an explicitly registered sandbox integration. The replay keeps a synthetic provenance label and deduplicates by source, integration, and time window.
+
+```sh
+docker compose exec -T api python -m opspilot.modules.security_events.ingest \
+  --actor "$ACTOR_ID" --integration "$INTEGRATION_ID" --replay < aggregate.json
+docker compose exec -T api python -m opspilot.modules.security_events.ingest \
+  --actor "$ACTOR_ID" --integration "$INTEGRATION_ID" --at "$COMPLETED_UTC_WINDOW"
+```
+
+Use the second command for an authorized read of a completed provider window. **Security Center** shows the observation time, source, counts and classification basis. Operators can review a finding. ChatOps offers defensive recommendations with citations and carries out no security action.
+
+Publish curated guidance in **Runbooks**. An administrator creates an immutable revision by publishing with the same title. ChatOps uses the latest revision per title in the selected environment. It cites the version, checksum, and redacted excerpt. Runbook text has no authority to grant permissions.
+
+For AWS, use the regional STS origin and bind `aws.role_arn`, `aws.region`, a vault credential reference, and OpsPilot resource IDs mapped to EC2 instances or load balancers. Store the signer JSON (`access_key_id`, `secret_access_key`, and optional `session_token`) in the vault. Set `aws.external_id_file` when your role requires an external ID. The app assumes the configured role for 15 minutes with an inline policy limiting the session to EC2 instance status and CloudWatch metric statistics. Supply approved connector egress for STS, EC2 and CloudWatch in that region.
+
+For GitHub, use `https://api.github.com` and a repository-scoped token with **Deployments: read**. Bind the repository name and numeric ID, deployment environment and OpsPilot resource IDs in `github` policy. ChatOps links the observed commit and treats deployment timing as correlation. Select a mapped resource when asking ChatOps for AWS CPU or GitHub deployment evidence. [GitHub deployment API](https://docs.github.com/en/rest/deployments/deployments#list-deployments) · [AWS AssumeRole API](https://docs.aws.amazon.com/STS/latest/APIReference/API_AssumeRole.html)
+
+Run `bash tests/smoke/provider-stack.sh --security-only` on a disposable Docker host. The suite uses synthetic replay rows and local HTTPS provider fixtures.
+
 ### Development checks
 
 Use Python 3.13 and `uv` for the backend. Use the Node version in `apps/web/.node-version` for the frontend. `make check-backend` and `make check-web` run the local gates. On Windows without Make, run the individual commands from the appropriate app directory.

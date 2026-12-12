@@ -12,6 +12,8 @@ from opspilot.modules.incidents.models import Incident as Incident
 from opspilot.modules.integrations.models import Integration as Integration
 from opspilot.modules.performance.models import Run as Run
 from opspilot.modules.remediation.models import Proposal as Proposal
+from opspilot.modules.runbooks.models import Runbook as Runbook
+from opspilot.modules.security_events.models import SecurityEvent as SecurityEvent
 
 settings = Settings()  # type: ignore[call-arg]  # BaseSettings loads the password from the environment.
 

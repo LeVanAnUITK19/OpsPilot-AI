@@ -8,6 +8,14 @@
   value: {{ quote .Values.publicOrigin }}
 - name: CACHE_ANALYTICS_ENABLED
   value: {{ quote .Values.cacheAnalyticsEnabled }}
+- name: SECURITY_CENTER_ENABLED
+  value: {{ quote .Values.securityCenterEnabled }}
+- name: RUNBOOKS_ENABLED
+  value: {{ quote .Values.runbooksEnabled }}
+- name: AWS_READ_ENABLED
+  value: {{ quote .Values.awsReadEnabled }}
+- name: GITHUB_READ_ENABLED
+  value: {{ quote .Values.githubReadEnabled }}
 {{- end -}}
 
 {{- define "opspilot.runtimeSecurity" -}}

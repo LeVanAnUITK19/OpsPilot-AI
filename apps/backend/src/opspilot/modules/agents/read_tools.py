@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from opspilot.connectors.governance import MetricTemplate, cloud_metrics, github
 from opspilot.connectors.providers import (
     KUBERNETES_COLLECTIONS,
     RESOURCE_NAME,
@@ -21,6 +22,8 @@ from opspilot.modules.incidents.schemas import Window
 from opspilot.modules.integrations.models import Integration, Mapping, Resource
 from opspilot.modules.integrations.service import active_reference, target_config
 from opspilot.modules.performance.models import Run
+from opspilot.modules.runbooks.service import citations
+from opspilot.modules.security_events.models import SecurityEvent
 
 Tool = Literal[
     "get_resource_health",
@@ -30,6 +33,10 @@ Tool = Literal[
     "query_logs",
     "query_cache_metrics",
     "get_performance_result",
+    "get_security_events",
+    "search_runbooks",
+    "get_deployment_history",
+    "get_cloud_metrics",
 ]
 
 METRICS = {
@@ -81,8 +88,18 @@ class Call:
             return {"layer": self.template, "window": self.window.model_dump(mode="json")}
         if self.name == "get_performance_result":
             return {"run_id": str(self.resource_id)}
+        if self.name == "get_security_events":
+            return {"window": self.window.model_dump(mode="json")}
+        if self.name == "search_runbooks":
+            return {"query": self.template}
         args: dict[str, object] = {"resource_id": str(self.resource_id)}
-        if self.name in {"get_kubernetes_events", "query_metrics", "query_logs"}:
+        if self.name in {
+            "get_kubernetes_events",
+            "query_metrics",
+            "query_logs",
+            "get_deployment_history",
+            "get_cloud_metrics",
+        }:
             args["window"] = self.window.model_dump(mode="json")
         if self.template is not None:
             args["template"] = self.template
@@ -491,6 +508,52 @@ async def loki_read(client: Reader, labels: dict[str, str], call: Call) -> Readi
 
 
 async def execute(db: AsyncSession, policy: Policy, env: UUID, call: Call) -> Reading:
+    if call.name == "search_runbooks":
+        if not policy.runbooks_enabled or call.template is None:
+            raise ConnectorError("policy", "RUNBOOKS_DISABLED")
+        matches = await citations(db, env, call.template)
+        return reading(
+            "Runbook catalog",
+            {"runbook_citations": matches} if matches else {},
+            "Retrieved versioned, untrusted runbook citations.",
+        )
+    if call.name == "get_security_events":
+        if not policy.security_enabled:
+            raise ConnectorError("policy", "SECURITY_CENTER_DISABLED")
+        rows = (
+            await db.scalars(
+                select(SecurityEvent)
+                .where(
+                    SecurityEvent.environment_id == env,
+                    SecurityEvent.observed_at >= call.window.start,
+                    SecurityEvent.observed_at < call.window.end,
+                )
+                .order_by(SecurityEvent.observed_at.desc(), SecurityEvent.id)
+                .limit(8)
+            )
+        ).all()
+        events = [
+            {
+                "id": str(row.id),
+                "at": row.observed_at.isoformat(),
+                "synthetic": row.synthetic,
+                "classification": row.classification,
+                "basis": row.details.get("basis"),
+                "requests": row.details.get("requests"),
+                "matches": row.details.get("matches"),
+                "baseline_samples": row.details.get("baseline_samples"),
+                "action": row.details.get("action"),
+            }
+            for row in rows
+        ]
+        return reading(
+            "Security Center",
+            {"security_events": events} if events else {},
+            "Read bounded defensive security observations.",
+            observed_at=rows[0].observed_at if rows else None,
+        )
+    if call.name in {"get_cloud_metrics", "get_deployment_history"}:
+        return await governance_evidence(db, policy, env, call)
     if call.name == "get_performance_result":
         row = await db.scalar(
             select(Run).where(
@@ -572,3 +635,67 @@ async def execute(db: AsyncSession, policy: Policy, env: UUID, call: Call) -> Re
         if call.name == "query_logs":
             return await loki_read(client, labels, call)
         return await kube_read(client, resource, call)
+
+
+async def governance_evidence(db: AsyncSession, policy: Policy, env: UUID, call: Call) -> Reading:
+    resource = await db.scalar(
+        select(Resource).where(
+            Resource.id == call.resource_id,
+            Resource.environment_id == env,
+            ~Resource.stale,
+        )
+    )
+    if resource is None:
+        raise ConnectorError("policy", "RESOURCE_NOT_AUTHORIZED")
+    is_aws = call.name == "get_cloud_metrics"
+    kind = "AWS" if is_aws else "GITHUB"
+    candidates = (
+        await db.scalars(
+            select(Integration)
+            .where(
+                Integration.environment_id == env,
+                Integration.kind == kind,
+                Integration.state.in_(("CONNECTED", "DEGRADED")),
+            )
+            .limit(2)
+        )
+    ).all()
+    if len(candidates) != 1:
+        raise ConnectorError("capability", "CLOUD_SOURCE_UNAVAILABLE")
+    source = candidates[0]
+    reference = await active_reference(db, source)
+    route = policy.select(env, kind, source.endpoint, target_config(source), reference)
+    if resource.namespace not in target_config(source).namespace_allowlist or reference is None:
+        raise ConnectorError("policy", "RESOURCE_NOT_AUTHORIZED")
+    start, end = call.window.start, call.window.end
+    if is_aws:
+        templates: dict[str, MetricTemplate] = {
+            "EC2_STATUS": "EC2_STATUS",
+            "CPU_USAGE": "CPU_USAGE",
+            "NETWORK_BYTES": "NETWORK_BYTES",
+            "ALB_ERROR_RATE": "ALB_ERROR_RATE",
+        }
+        template = templates.get(call.template or "")
+        if template is None:
+            raise ConnectorError("policy", "CLOUD_TEMPLATE_NOT_AUTHORIZED")
+        values = await cloud_metrics(policy, route, reference, resource.id, template, start, end)
+        content: dict[str, object] = (
+            {"cloud_metrics": values, "template": template} if values else {}
+        )
+    else:
+        if route.github is None or resource.id not in route.github.resource_ids:
+            raise ConnectorError("policy", "REPOSITORY_NOT_AUTHORIZED")
+        async with reader(policy, route, reference) as client:
+            deployments = await github(client, route, start, end)
+        content = {"deployments": deployments} if deployments else {}
+    current = (
+        await db.execute(
+            select(Integration.version, Integration.state).where(
+                Integration.id == source.id,
+                Integration.environment_id == env,
+            )
+        )
+    ).one_or_none()
+    if current is None or current.version != source.version or current.state == "REVOKED":
+        raise ConnectorError("policy", "CLOUD_SOURCE_REVOKED")
+    return reading(kind, content, "Read fixed, scoped cloud metadata.")

@@ -1,0 +1,12 @@
+services:
+  m8-provider:
+    image: opspilot-backend:m2
+    pull_policy: never
+    command: ['python', '/fixture/security_provider.py']
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    volumes:
+      - ../../tests/smoke/security_provider.py:/fixture/security_provider.py:ro
+      - ${OPSPILOT_M8_FIXTURES:?Set the disposable security fixture directory}:/fixture-secrets:ro
+    networks: [providers]

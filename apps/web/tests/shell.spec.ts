@@ -289,4 +289,12 @@ test('an incident can be investigated and closed, and ChatOps answers within its
     path: testInfo.outputPath('scaling-unavailable.png'),
     fullPage: true,
   });
+  await page
+    .getByRole('link', { name: 'Security Center', exact: true })
+    .click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Security Center is disabled',
+  );
+  await page.getByRole('link', { name: 'Runbooks', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Runbooks are disabled');
 });

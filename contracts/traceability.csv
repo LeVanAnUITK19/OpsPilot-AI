@@ -47,13 +47,13 @@ FR-PERF-06,P1,M7,Comparison,TC-PERF-06,Compare runs only comparable environment/
 FR-PERF-07,P1,M7,AI bottleneck analysis,TC-PERF-07,Read-only summary + observed infra time series and evidence; distinguish correlation and cause; no run execution tool.,PASS
 FR-SCALE-01,P1,M7,Scaling telemetry,TC-SCALE-01,"K8s HPA desired/current replicas, conditions, CPU/memory if available; AWS ASG later read-only.",PASS
 FR-SCALE-02,P1,M7,Scaling evaluation,TC-SCALE-02,"Correlate approved test run with scaling timeline, stabilization, error rate; no guarantee of scaling; no auto changes.",PASS
-FR-SEC-01,P1,M8,Security event ingest,TC-SEC-01,"Read-only WAF/edge provider event or synthetic replay; record provenance, event time, classification and blocked/allowed status; mask sensitive fields.",NOT_RUN
-FR-SEC-02,P1,M8,Traffic anomaly,TC-SEC-02,Compare equivalent time windows and baseline; insufficient baseline → unknown; annotate known test/deploy/campaign events.,NOT_RUN
-FR-SEC-03,P1,M8,Suspected DDoS analysis,TC-SEC-03,Evidence-based suspected/confirmed-by-provider/benign/inconclusive; traffic spike alone not confirmation; no attack generation.,NOT_RUN
-FR-SEC-04,P1,M8,WAF analytics,TC-SEC-04,"Aggregated matches/actions/source, limited by provider capability and permissions; no arbitrary rule mutation.",NOT_RUN
-FR-SEC-05,P1,M8,Defensive recommendation,TC-SEC-05,"Review WAF, existing limits, origin health and escalation; confidence and supporting evidence; no autonomous security action.",NOT_RUN
-FR-27,P1,M8,Runbook retrieval,TC-27,"Optional RAG with document version, scoped retrieval, citations, redaction; text never grants authority.",NOT_RUN
-FR-28,P1,M8,GitHub integration,TC-28,Read-only deployment metadata and commit reference scoped repository; correlation not proof.,NOT_RUN
-FR-29,P1,M8,AWS integration,TC-29,"AssumeRole scoped account/region/resource, EC2/CloudWatch read-only; no mutation.",NOT_RUN
+FR-SEC-01,P1,M8,Security event ingest,TC-SEC-01,"Read-only WAF/edge provider event or synthetic replay; record provenance, event time, classification and blocked/allowed status; mask sensitive fields.",PASS
+FR-SEC-02,P1,M8,Traffic anomaly,TC-SEC-02,Compare equivalent time windows and baseline; insufficient baseline → unknown; annotate known test/deploy/campaign events.,PASS
+FR-SEC-03,P1,M8,Suspected DDoS analysis,TC-SEC-03,Evidence-based suspected/confirmed-by-provider/benign/inconclusive; traffic spike alone not confirmation; no attack generation.,PASS
+FR-SEC-04,P1,M8,WAF analytics,TC-SEC-04,"Aggregated matches/actions/source, limited by provider capability and permissions; no arbitrary rule mutation.",PARTIAL
+FR-SEC-05,P1,M8,Defensive recommendation,TC-SEC-05,"Review WAF, existing limits, origin health and escalation; confidence and supporting evidence; no autonomous security action.",PASS
+FR-27,P1,M8,Runbook retrieval,TC-27,"Optional RAG with document version, scoped retrieval, citations, redaction; text never grants authority.",PASS
+FR-28,P1,M8,GitHub integration,TC-28,Read-only deployment metadata and commit reference scoped repository; correlation not proof.,PARTIAL
+FR-29,P1,M8,AWS integration,TC-29,"AssumeRole scoped account/region/resource, EC2/CloudWatch read-only; no mutation.",PARTIAL
 FR-30,P1,M8,GitOps remediation,TC-30,"Optional PR-only desired-state change, separate policy/approval; branch protection and human merge; verification via sync/rollout. Requires ADR before enabling write.",NOT_RUN
 FR-32,P1,M8,Notifications,TC-32,"Optional configured destination, bounded retries, no sensitive logs, audit delivery.",NOT_RUN

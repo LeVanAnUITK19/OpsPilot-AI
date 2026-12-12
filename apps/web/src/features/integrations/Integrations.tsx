@@ -22,6 +22,8 @@ const kinds: Kind[] = [
   'ALERTMANAGER',
   'REDIS',
   'CLOUDFLARE',
+  'AWS',
+  'GITHUB',
 ];
 
 type Props = {
@@ -383,6 +385,12 @@ export function Integrations({
               )}
             {current.capabilities.length > 0 && (
               <p>{current.capabilities.join(', ')}</p>
+            )}
+            {current.capabilities.includes('aws.read') && (
+              <a href="/chat?cloud=aws">Read AWS metrics in ChatOps</a>
+            )}
+            {current.capabilities.includes('github.deployments') && (
+              <a href="/chat?cloud=github">Review deployments in ChatOps</a>
             )}
             {admin && current.state !== 'REVOKED' && (
               <>

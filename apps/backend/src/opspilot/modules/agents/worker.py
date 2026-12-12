@@ -232,9 +232,7 @@ async def active(db: AsyncSession, task: Task, *, lock: bool = False) -> Job:
     return job
 
 
-async def plan(
-    engine: AsyncEngine, task: Task, cache_enabled: bool = False
-) -> tuple[list[Call], list[str]]:
+async def plan(engine: AsyncEngine, task: Task, policy: Policy) -> tuple[list[Call], list[str]]:
     async with AsyncSession(engine) as db, db.begin():
         await active(db, task)
         prompt = task.question.lower()
@@ -243,7 +241,25 @@ async def plan(
         )
         if performance:
             return [Call("get_performance_result", UUID(performance[1]), task.window)], []
-        if cache_enabled and re.search(r"\b(?:redis|cache|cdn|cloudflare)\b", prompt):
+        runbooks = re.search(r"^runbook:\s*([^\n]{1,500})", prompt)
+        if runbooks and policy.runbooks_enabled:
+            return [Call("search_runbooks", None, task.window, runbooks[1].strip())], []
+        if policy.security_enabled and prompt.startswith(("security events", "waf events")):
+            window = task.window
+            if task.kind == CHAT:
+                window = Window(start=window.end - timedelta(hours=1), end=window.end)
+            return [Call("get_security_events", None, window)], []
+        cloud = prompt.startswith(("aws ", "github deployment"))
+        if cloud:
+            if task.resource is None:
+                return [], ["Select a permitted resource for cloud or deployment telemetry"]
+            if prompt.startswith("github deployment"):
+                return [Call("get_deployment_history", task.resource, task.window)], []
+            names = {"cpu": "CPU_USAGE", "network": "NETWORK_BYTES", "alb": "ALB_ERROR_RATE"}
+            parts = prompt.split()
+            template = names.get(parts[1], "EC2_STATUS") if len(parts) > 1 else "EC2_STATUS"
+            return [Call("get_cloud_metrics", task.resource, task.window, template)], []
+        if policy.cache_enabled and re.search(r"\b(?:redis|cache|cdn|cloudflare)\b", prompt):
             layer = "CDN" if re.search(r"\b(?:cdn|cloudflare)\b", prompt) else "REDIS"
             return [Call("query_cache_metrics", None, task.window, layer)], []
         if task.resource is None:
@@ -418,7 +434,7 @@ async def collect(engine: AsyncEngine, policy: Policy, task: Task, state: GraphS
 
 async def investigate(engine: AsyncEngine, policy: Policy, task: Task) -> GraphState:
     async def prepare(state: GraphState) -> dict[str, object]:
-        calls, missing = await plan(engine, task, policy.cache_enabled)
+        calls, missing = await plan(engine, task, policy)
         await checkpoint(engine, task, "PLAN_READY", state["attempts"])
         return {"calls": calls, "missing": missing}
 
@@ -501,11 +517,24 @@ async def verify_references(db: AsyncSession, task: Task, state: GraphState, rca
 
 def chat_reply(state: GraphState, rca: RCA) -> str:
     references = [item.id for item in state["observations"] if item.reading.usable]
-    parts = [rca.summary, *(item.statement for item in rca.hypotheses), rca.impact]
+    security = any("security_events" in item.reading.content for item in state["observations"])
+    hypotheses = [
+        f"{item.statement} Confidence is {item.confidence}." if security else item.statement
+        for item in rca.hypotheses
+    ]
+    parts = [rca.summary, *hypotheses, rca.impact]
     if rca.missing_evidence:
         parts.append("Missing evidence: " + "; ".join(rca.missing_evidence))
     if any(
-        {"cache_layer", "performance_run_id"} & item.reading.content.keys()
+        {
+            "cache_layer",
+            "performance_run_id",
+            "security_events",
+            "runbook_citations",
+            "cloud_metrics",
+            "deployments",
+        }
+        & item.reading.content.keys()
         for item in state["observations"]
     ):
         parts.extend(rca.recommendations)
@@ -581,11 +610,7 @@ async def work(engine: AsyncEngine, policy: Policy, task: Task) -> None:
 async def run() -> None:
     settings = Settings()  # type: ignore[call-arg]  # BaseSettings reads the database password.
     engine = create_database_engine(settings)
-    policy = Policy(
-        settings.connector_policy_file,
-        settings.connector_secrets_dir,
-        settings.cache_analytics_enabled,
-    )
+    policy = Policy.configured(settings)
     broker = Redis(
         host=settings.redis_host,
         port=settings.redis_port,
