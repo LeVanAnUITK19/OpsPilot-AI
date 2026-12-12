@@ -15,6 +15,7 @@ import aiohttp
 from aiohttp.abc import AbstractResolver, ResolveResult
 from pydantic import Field, IPvAnyNetwork, TypeAdapter, ValidationError, model_validator
 
+from opspilot.core.config import Settings
 from opspilot.modules.identity.schemas import Input
 from opspilot.modules.integrations.schemas import Config, Kind, Label, LabelValue, Namespace
 
@@ -25,6 +26,7 @@ PRIVATE = tuple(
 REFERENCE = re.compile(r"local-vault://([A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*)")
 DNS = re.compile(r"[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?")
 CLOUDFLARE_ORIGIN = "https://api.cloudflare.com"
+GITHUB_ORIGIN = "https://api.github.com"
 
 
 class ConnectorError(Exception):
@@ -32,6 +34,43 @@ class ConnectorError(Exception):
         super().__init__(code)
         self.step = step
         self.code = code
+
+
+class GitHubScope(Input):
+    repository: str = Field(pattern=r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9_.-]{1,100}$")
+    repository_id: int = Field(strict=True, ge=1, le=2**63 - 1)
+    deployment_environment: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    resource_ids: list[UUID] = Field(min_length=1, max_length=40)
+
+    @model_validator(mode="after")
+    def repository_path(self) -> "GitHubScope":
+        if self.repository.split("/")[1] in {".", ".."}:
+            raise ValueError("A GitHub repository name is required")
+        return self
+
+
+class AwsScope(Input):
+    role_arn: str = Field(pattern=r"^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9_+=,.@/-]{1,128}$")
+    region: str = Field(pattern=r"^[a-z]{2}(?:-[a-z]+){1,3}-[1-9][0-9]?$")
+    external_id_file: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_-]{1,64}$")
+    instances: dict[UUID, str] = Field(default_factory=dict, max_length=40)
+    load_balancers: dict[UUID, str] = Field(default_factory=dict, max_length=40)
+
+    @model_validator(mode="after")
+    def resources(self) -> "AwsScope":
+        if (
+            not (self.instances or self.load_balancers)
+            or any(
+                not re.fullmatch(r"i-[a-f0-9]{8}(?:[a-f0-9]{9})?", value)
+                for value in self.instances.values()
+            )
+            or any(
+                not re.fullmatch(r"app/[A-Za-z0-9-]{1,32}/[a-f0-9]{16}", value)
+                for value in self.load_balancers.values()
+            )
+        ):
+            raise ValueError("AWS resources require a fixed EC2 instance ID or ALB dimension")
+        return self
 
 
 class Target(Input):
@@ -46,6 +85,9 @@ class Target(Input):
     local_http: bool = False
     metric_labels: dict[Label, LabelValue] = Field(default_factory=dict, max_length=6)
     zone_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    waf: bool = False
+    github: GitHubScope | None = None
+    aws: AwsScope | None = None
 
     @model_validator(mode="after")
     def cache_scope(self) -> "Target":
@@ -59,6 +101,12 @@ class Target(Input):
             self.zone_id is None or not self.origin.startswith("https://")
         ):
             raise ValueError("Cloudflare analytics requires TLS and a fixed zone")
+        if self.kind in {"GITHUB", "AWS"} and (
+            not self.origin.startswith("https://")
+            or (self.kind == "GITHUB" and self.github is None)
+            or (self.kind == "AWS" and self.aws is None)
+        ):
+            raise ValueError("Cloud integrations require TLS and a fixed provider scope")
         return self
 
 
@@ -84,17 +132,47 @@ def parsed_origin(value: str) -> tuple[str, str, int]:
 
 class Policy:
     def __init__(
-        self, path: Path | None, secrets_dir: Path | None, cache_enabled: bool = False
+        self,
+        path: Path | None,
+        secrets_dir: Path | None,
+        cache_enabled: bool = False,
+        *,
+        security_enabled: bool = False,
+        runbooks_enabled: bool = False,
+        github_enabled: bool = False,
+        aws_enabled: bool = False,
     ) -> None:
         self.path = path
         self.secrets_dir = secrets_dir
         self.cache_enabled = cache_enabled
+        self.security_enabled = security_enabled
+        self.runbooks_enabled = runbooks_enabled
+        self.github_enabled = github_enabled
+        self.aws_enabled = aws_enabled
+
+    @classmethod
+    def configured(cls, settings: Settings) -> "Policy":
+        return cls(
+            settings.connector_policy_file,
+            settings.connector_secrets_dir,
+            settings.cache_analytics_enabled,
+            security_enabled=settings.security_center_enabled,
+            runbooks_enabled=settings.runbooks_enabled,
+            github_enabled=settings.github_read_enabled,
+            aws_enabled=settings.aws_read_enabled,
+        )
 
     def select(
         self, env: UUID, kind: str, endpoint: str | None, config: Config, ref: str | None
     ) -> Target:
-        if kind in {"REDIS", "CLOUDFLARE"} and not self.cache_enabled:
+        if (kind == "REDIS" and not self.cache_enabled) or (
+            kind == "CLOUDFLARE" and not (self.cache_enabled or self.security_enabled)
+        ):
             raise ConnectorError("policy", "CACHE_ANALYTICS_DISABLED")
+        if (kind == "AWS" and not self.aws_enabled) or (
+            kind == "GITHUB" and not self.github_enabled
+        ):
+            raise ConnectorError("policy", "CLOUD_CONNECTOR_DISABLED")
         try:
             targets = (
                 TypeAdapter(list[Target]).validate_json(self.path.read_bytes())
@@ -127,7 +205,7 @@ class Policy:
         if (
             ref not in target.secret_refs
             or (scheme == "http" and (not target.local_http or ref is not None))
-            or (kind in {"KUBERNETES", "CLOUDFLARE"} and ref is None)
+            or (kind in {"KUBERNETES", "CLOUDFLARE", "GITHUB", "AWS"} and ref is None)
         ):
             raise ConnectorError("policy", "CREDENTIAL_NOT_AUTHORIZED")
         if kind == "REDIS" and target.metric_labels["namespace"] not in config.namespace_allowlist:
@@ -140,6 +218,17 @@ class Policy:
             headers["X-Scope-OrgID"] = target.tenant
         if ref is None:
             return headers
+        if target.kind == "AWS":
+            self.secret(ref)
+            return headers
+        if target.kind == "GITHUB":
+            headers.update(
+                {
+                    "Accept": "application/vnd.github+json",
+                    "X-GitHub-Api-Version": "2026-03-10",
+                    "User-Agent": "OpsPilot-AI",
+                }
+            )
         headers["Authorization"] = f"Bearer {self.secret(ref)}"
         return headers
 
@@ -194,11 +283,24 @@ async def pin_target(target: Target) -> Pin:
         raise ConnectorError("reachability", "DNS_UNAVAILABLE") from None
 
     addresses = {ip_address(answer[4][0]) for answer in answers}
-    public_cloudflare = target.kind == "CLOUDFLARE" and target.origin == CLOUDFLARE_ORIGIN
+    public_provider = (
+        (target.kind == "CLOUDFLARE" and target.origin == CLOUDFLARE_ORIGIN)
+        or (target.kind == "GITHUB" and target.origin == GITHUB_ORIGIN)
+        or (
+            target.kind == "AWS"
+            and target.aws is not None
+            and target.origin
+            in {
+                f"https://{service}.{target.aws.region}.amazonaws.com"
+                for service in ("sts", "ec2", "monitoring")
+            }
+        )
+    )
     if not addresses or any(
         (
-            not address.is_global or address.is_multicast
-            if public_cloudflare
+            (not address.is_global or address.is_multicast)
+            and not (target.kind == "AWS" and any(address in network for network in PRIVATE))
+            if public_provider
             else not any(address in network for network in PRIVATE)
         )
         or not any(address in network for network in target.networks)
@@ -216,6 +318,25 @@ class Reader:
     async def read(self, path: str, params: Mapping[str, str]) -> dict[str, Any]:
         body, _ = await self._read_bytes(path, params, MAX_BYTES, truncate=False)
         return self._json(body)
+
+    async def github_deployments(self, repository: str, environment: str) -> list[object]:
+        body, _ = await self._read_bytes(
+            f"/repos/{repository}/deployments",
+            {"environment": environment, "per_page": "30"},
+            MAX_BYTES,
+            truncate=False,
+        )
+        try:
+            result: object = json.loads(body)
+        except (ValueError, UnicodeError, RecursionError):
+            raise ConnectorError("capability", "INVALID_PROVIDER_RESPONSE") from None
+        if not isinstance(result, list) or len(result) > 30:
+            raise ConnectorError("capability", "INVALID_PROVIDER_RESPONSE")
+        return result
+
+    async def signed_aws_query(self, body: str, headers: Mapping[str, str]) -> bytes:
+        raw, _ = await self._read_bytes("/", {}, MAX_BYTES, truncate=False, signed=(body, headers))
+        return bytes(raw)
 
     async def cloudflare_query(self, query: str, variables: dict[str, object]) -> dict[str, Any]:
         body, _ = await self._read_bytes(
@@ -249,19 +370,24 @@ class Reader:
         *,
         truncate: bool,
         graphql: dict[str, object] | None = None,
+        signed: tuple[str, Mapping[str, str]] | None = None,
     ) -> tuple[bytearray, bool]:
         try:
-            request = (
-                self.session.post(self.origin + path, json=graphql, allow_redirects=False)
-                if graphql is not None
-                else self.session.get(self.origin + path, params=params, allow_redirects=False)
-            )
+            if graphql is not None:
+                request = self.session.post(self.origin + path, json=graphql, allow_redirects=False)
+            elif signed is not None:
+                form, headers = signed
+                request = self.session.post(
+                    self.origin + path, data=form, headers=headers, allow_redirects=False
+                )
+            else:
+                request = self.session.get(self.origin + path, params=params, allow_redirects=False)
             async with request as response:
                 if response.status in (401, 403):
                     raise ConnectorError("auth", "PROVIDER_DENIED")
                 if 300 <= response.status < 400:
                     raise ConnectorError("policy", "REDIRECT_REJECTED")
-                if response.status == 429 and graphql is not None:
+                if response.status == 429:
                     raise ConnectorError("capability", "PROVIDER_RATE_LIMITED")
                 if response.status != 200:
                     raise ConnectorError("capability", "PROVIDER_UNAVAILABLE")

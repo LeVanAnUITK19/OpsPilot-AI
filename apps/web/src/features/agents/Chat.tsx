@@ -238,6 +238,13 @@ function Question({
 }) {
   const [text, setText] = useState(() => {
     const params = new URLSearchParams(window.location.search);
+    const runbook = params.get('runbook');
+    if (runbook)
+      return 'Runbook: ' + runbook.slice(0, 100).replace(/[\r\n]/g, ' ');
+    if (params.get('security') === 'recent')
+      return 'Security events in the last hour';
+    if (params.get('cloud') === 'aws') return 'AWS CPU usage';
+    if (params.get('cloud') === 'github') return 'GitHub deployments';
     const run = params.get('performance');
     if (run && /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(run)) {
       return 'Performance run: ' + run;

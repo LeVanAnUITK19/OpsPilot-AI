@@ -12,7 +12,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M5 | Approval, restart, verification, local Helm, R1 gates | VERIFIED | Isolated Helm and approved Kubernetes restart passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48819047017) passed all five jobs. |
 | M6 | Cache/CDN analytics | VERIFIED | Isolated Redis and CDN fixture passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48825539239) passed all five jobs. Live Cloudflare zone verification pending. |
 | M7 | Performance Lab + scaling | VERIFIED | Isolated k6, cancellation, comparisons and HPA status passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48917950820) passed all five jobs. |
-| M8 | Defensive security, optional AWS/GitHub/runbook | NOT_STARTED | — |
+| M8 | Security Center, read-only AWS/GitHub and runbooks | IN_PROGRESS | `feature/security-events` |
 | M9 | Optional cloud deployment, release, portfolio | NOT_STARTED | — |
 
 Per task record: branch, FR IDs, files changed, migrations, exact test commands and outcome, security checks, unresolved limitations, next task. Do not update status to VERIFIED without actual passing evidence.
@@ -198,3 +198,22 @@ Redis and Prometheus were verified locally. Cloudflare coverage uses a synthetic
 ### Coverage
 
 The k3d fixture supplied real HPA status and Deployment replica readings. It did not provide CPU/memory utilization or trigger a metrics-driven scale-out. Scale timing and stabilization were exercised with a deterministic timeline. Live autoscaling effectiveness is unmeasured.
+
+## M8 Security Center and read-only governance
+
+**Branch** `feature/security-events`, based on verified M7 commit `cf67501` while M7 is outside `main`.
+
+- FR-SEC-01 through FR-SEC-05. The Security Center reads scoped aggregate Cloudflare telemetry, supports offline replay from sanitized aggregates and annotates test context. Equivalent observation windows set the median reference. Findings retain provenance, time and the basis for classification. Operator review is audited and provider-confirmed classifications require provider data. ChatOps recommendations cite the aggregated evidence.
+- FR-27. Runbook publication stores scoped immutable revisions with redacted text and checksums. ChatOps retrieves bounded excerpts of the latest versions and treats them as untrusted reference material.
+- FR-28. GitHub reads repository identity and scoped deployment metadata using fixed GET requests. FR-29. AWS uses a short read-only STS session, fixed EC2 and CloudWatch operations, and server-managed resource mappings.
+- Migration `0009_security_runbooks` adds the tables from the approved schema. Compose and Helm expose four independent feature flags that default to disabled. GitOps writes and notification delivery are outside this branch.
+
+### Verification
+
+- Local Ruff formatting and lint, `mypy src migrations tests` (97 files), `pytest -p no:cacheprovider --basetemp <isolated-directory>` (35 tests) and OpenAPI validation passed.
+- Local generated API client check, Prettier, ESLint, TypeScript, `npm test` (3 tests), and Vite build passed.
+- The first local `bash tests/smoke/provider-stack.sh --security-only` run passed in a disposable WSL Docker and k3d environment. It applied migration `0009_security_runbooks`, checked Alembic metadata, verified replay deduplication and evidence classification, and checked read-only provider responses, cross-environment denial, and versioned runbook retrieval.
+
+### Coverage
+
+Provider checks use synthetic local HTTPS fixtures. Live Cloudflare plan entitlements, actual AWS IAM and real GitHub repository permissions require an authorized read-only environment.

@@ -73,6 +73,62 @@ def cache_assessment(observation: Observation) -> RCA:
     )
 
 
+def governance_assessment(observation: Observation) -> RCA:
+    content = observation.reading.content
+    summary = "Read scoped infrastructure measurements for the selected window."
+    missing = ["Independent corroboration for cause and impact"]
+    recommendations = ["Compare provider observations with application health in the same window."]
+    hypotheses: list[Hypothesis] = []
+    events = content.get("security_events")
+    if isinstance(events, list):
+        provider = [event for event in events if event.get("synthetic") is False]
+        confirmed = any(event.get("classification") == "PROVIDER_CONFIRMED" for event in provider)
+        suspected = any(event.get("classification") == "SUSPECTED" for event in provider)
+        if confirmed or suspected:
+            statement = (
+                "A recorded provider mitigation signal supports the observed security finding."
+                if confirmed
+                else "Recorded traffic and matching defenses warrant investigation."
+            )
+            hypotheses.append(
+                Hypothesis(
+                    statement=statement,
+                    confidence="medium" if confirmed else "low",
+                    supporting_evidence_ids=[observation.id],
+                    contradicting_evidence_ids=[],
+                )
+            )
+        summary = f"Reviewed {len(events)} defensive observation(s) in the selected environment."
+        replayed = len(events) - len(provider)
+        if replayed:
+            summary += f" {replayed} came from synthetic replay."
+        if any(event.get("basis") == "INSUFFICIENT_BASELINE" for event in events):
+            missing.append("At least three equivalent historical windows")
+        recommendations = [
+            "Review WAF matches and existing rate limits with origin health.",
+            "Escalate persistent impact through the approved response process.",
+        ]
+    elif isinstance(content.get("deployments"), list):
+        summary = "The evidence lists deployment timestamps and commit references."
+        recommendations = [
+            "Align deployments with the incident window and confirm any causal link independently."
+        ]
+    elif isinstance(content.get("runbook_citations"), list):
+        summary = "The evidence contains scoped runbook excerpts and their document revisions."
+        missing = []
+        recommendations = [
+            "Review the cited revision and obtain any operational approval separately."
+        ]
+    return RCA(
+        status="PARTIAL" if hypotheses else "INCONCLUSIVE",
+        summary=summary,
+        impact="User impact requires independent telemetry.",
+        hypotheses=hypotheses,
+        missing_evidence=missing,
+        recommendations=recommendations,
+    )
+
+
 class LocalAssessment:
     """Deterministic assessment of structured, redacted operational observations."""
 
@@ -80,6 +136,17 @@ class LocalAssessment:
         self, observations: list[Observation], missing: list[str], *, repair: bool
     ) -> RCA:
         observed = [item for item in observations if item.reading.usable]
+        governance = next(
+            (
+                item
+                for item in observed
+                if {"security_events", "runbook_citations", "cloud_metrics", "deployments"}
+                & item.reading.content.keys()
+            ),
+            None,
+        )
+        if governance is not None:
+            return governance_assessment(governance)
         cache = next((item for item in observed if "cache_layer" in item.reading.content), None)
         if cache is not None:
             return cache_assessment(cache)

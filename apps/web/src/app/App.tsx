@@ -15,6 +15,7 @@ import { Resources } from '../features/integrations/Resources';
 import { Overview } from '../features/overview/Overview';
 import { Performance } from '../features/performance/Performance';
 import { Scaling } from '../features/performance/Scaling';
+import { Runbooks, SecurityCenter } from '../features/security/Governance';
 import {
   Approvals,
   IncidentReport,
@@ -71,6 +72,34 @@ function SignedIn({ session }: { session: Session }) {
   const perfId = /^\/performance\/([0-9a-f-]{36})$/i.exec(path)?.[1];
   let content;
   switch (path) {
+    case '/security':
+    case '/runbooks': {
+      const environment = scope.environment;
+      const operator = Boolean(role && role !== 'VIEWER');
+      content = !environment ? (
+        <div className="panel">
+          <p>Select an environment in the top bar.</p>
+        </div>
+      ) : path === '/security' ? (
+        <SecurityCenter
+          key={environment.id}
+          environment={environment}
+          session={session}
+          timezone={timezone}
+          permitted={operator}
+        />
+      ) : (
+        <Runbooks
+          key={environment.id}
+          environment={environment}
+          session={session}
+          timezone={timezone}
+          permitted={scope.admin}
+          canAsk={operator}
+        />
+      );
+      break;
+    }
     case '/performance':
     case '/performance/new':
     case perfId ? path : undefined:

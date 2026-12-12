@@ -2,11 +2,14 @@ import asyncio
 import json
 import re
 import time
+from collections.abc import Awaitable
 from datetime import UTC, datetime, timedelta
 from typing import Any, TypedDict
 
 from opspilot.connectors.cache_metrics import HITS, MISSES, cf_capabilities, redis_series
+from opspilot.connectors.governance import cloud_metrics, github
 from opspilot.connectors.transport import ConnectorError, Policy, Reader, Target, reader
+from opspilot.connectors.waf import capabilities as waf_capabilities
 from opspilot.modules.integrations.schemas import Config, ConnectionCheck, State
 
 CAPABILITIES = {
@@ -15,6 +18,8 @@ CAPABILITIES = {
     "LOKI": "loki.logs",
     "REDIS": "cache.read",
     "CLOUDFLARE": "cache.read",
+    "AWS": "aws.read",
+    "GITHUB": "github.deployments",
 }
 KUBERNETES_COLLECTIONS = {
     "Deployment": ("/apis/apps/v1", "deployments"),
@@ -128,10 +133,52 @@ async def probe(
     error = None
     state: State = "CONNECTED"
     capability = CAPABILITIES[target.kind]
+    cloudflare_available: list[str] = []
     try:
         async with asyncio.timeout(10), reader(policy, target, ref) as client:
             if target.kind == "CLOUDFLARE":
-                await cf_capabilities(client, target)
+                capability_checks: dict[str, Awaitable[object]] = {}
+                if policy.cache_enabled:
+                    capability_checks["cache.read"] = cf_capabilities(client, target)
+                if policy.security_enabled and target.waf:
+                    capability_checks["security.read"] = waf_capabilities(client, target)
+                outcomes = await asyncio.gather(*capability_checks.values(), return_exceptions=True)
+                for name, outcome in zip(capability_checks, outcomes, strict=True):
+                    if isinstance(outcome, ConnectorError):
+                        error, state = outcome.code, "DEGRADED"
+                    elif isinstance(outcome, BaseException):
+                        raise outcome
+                    else:
+                        cloudflare_available.append(name)
+                if not capability_checks:
+                    error, state = "WAF_NOT_AUTHORIZED", "DEGRADED"
+            elif target.kind == "GITHUB":
+                now = datetime.now(UTC)
+                await github(client, target, now - timedelta(hours=1), now)
+            elif target.kind == "AWS":
+                if target.aws is None or ref is None:
+                    raise ConnectorError("policy", "AWS_SCOPE_UNAVAILABLE")
+                now = datetime.now(UTC)
+                if target.aws.instances:
+                    await cloud_metrics(
+                        policy,
+                        target,
+                        ref,
+                        next(iter(target.aws.instances)),
+                        "EC2_STATUS",
+                        now - timedelta(hours=1),
+                        now,
+                    )
+                else:
+                    await cloud_metrics(
+                        policy,
+                        target,
+                        ref,
+                        next(iter(target.aws.load_balancers)),
+                        "ALB_ERROR_RATE",
+                        now - timedelta(hours=1),
+                        now,
+                    )
             elif target.kind == "REDIS":
                 end = datetime.now(UTC)
                 series = await redis_series(client, target, end - timedelta(minutes=5), end)
@@ -169,6 +216,8 @@ async def probe(
             checks.append({"name": "freshness", "status": "EMPTY", "code": error})
 
     available = [capability] if state == "CONNECTED" or error == "NO_RECENT_SERIES" else []
+    if target.kind == "CLOUDFLARE":
+        available = cloudflare_available
     return ConnectionCheck(
         state=state, capabilities=available, checks=checks, checked_at=datetime.now(UTC)
     ), error

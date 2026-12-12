@@ -166,7 +166,7 @@ jobs:
         run: |
           helm lint deploy/helm/opspilot
           helm template opspilot deploy/helm/opspilot --namespace opspilot >/dev/null
-      - name: Verify providers, scoped restart, cache analytics, k6 and HPA
+      - name: Verify provider fixtures, scoped restart, performance and security
         run: bash tests/smoke/provider-stack.sh
 
   security:

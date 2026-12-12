@@ -265,9 +265,15 @@ async def cache_analytics(
                 Integration.kind == kind,
                 Integration.state != "REVOKED",
             )
+            .order_by(Integration.capabilities.contains(["cache.read"]).desc())
             .limit(2)
         )
     ).all()
+    if layer == "CDN" and len(candidates) > 1:
+        # A separate WAF-only connector does not make the CDN source ambiguous.
+        reported_cache = [row for row in candidates if "cache.read" in row.capabilities]
+        if len(reported_cache) == 1:
+            candidates = reported_cache
     if len(candidates) != 1:
         result.limitations.append(
             "Connect a cache telemetry source for this environment."

@@ -1,6 +1,8 @@
 import {
   Activity,
   Database,
+  ShieldAlert,
+  BookOpen,
   Gauge,
   ChartNoAxesCombined,
   Folders,
@@ -43,6 +45,8 @@ function PrimaryNavigation({
     { href: '/chat', label: 'ChatOps', icon: MessageSquare },
     { href: '/approvals', label: 'Approvals', icon: ShieldCheck },
     { href: '/cache', label: 'Cache analytics', icon: Database },
+    { href: '/security', label: 'Security Center', icon: ShieldAlert },
+    { href: '/runbooks', label: 'Runbooks', icon: BookOpen },
     { href: '/performance', label: 'Performance Lab', icon: Gauge },
     {
       href: '/scaling',

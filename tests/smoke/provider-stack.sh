@@ -2,7 +2,9 @@
 set -euo pipefail
 export COMPOSE_FILE=deploy/compose/compose.yml:tests/fixtures/providers/compose.yml:tests/fixtures/providers/remediation-compose.yml:tests/fixtures/providers/cache-compose.yml
 COMPOSE_FILE+=:deploy/compose/performance.yml:tests/fixtures/providers/performance-compose.yml
+COMPOSE_FILE+=:tests/fixtures/providers/security-compose.yml
 export CACHE_ANALYTICS_ENABLED=true
+export SECURITY_CENTER_ENABLED=true RUNBOOKS_ENABLED=true AWS_READ_ENABLED=true GITHUB_READ_ENABLED=true
 export COMPOSE_PROJECT_NAME=opspilot-m2-ci
 export WEB_PORT=18082
 export OPSPILOT_TEST_ORIGIN=http://127.0.0.1:18082
@@ -14,10 +16,11 @@ if docker network inspect opspilot-m2-providers >/dev/null 2>&1 ||
   exit 1
 fi
 
-export OPSPILOT_M2_FIXTURES OPSPILOT_EXEC_FIXTURES OPSPILOT_M6_FIXTURES
+export OPSPILOT_M2_FIXTURES OPSPILOT_EXEC_FIXTURES OPSPILOT_M6_FIXTURES OPSPILOT_M8_FIXTURES
 OPSPILOT_M2_FIXTURES=$(mktemp -d)
 OPSPILOT_EXEC_FIXTURES=$(mktemp -d)
 OPSPILOT_M6_FIXTURES=$(mktemp -d)
+OPSPILOT_M8_FIXTURES=$(mktemp -d)
 export PERFORMANCE_POLICY_DIR PERFORMANCE_PROOF_DIR OPSPILOT_M7_TARGET
 export PERFORMANCE_SANDBOX_SUBNET=172.30.97.0/24
 PERFORMANCE_POLICY_DIR=$(mktemp -d)
@@ -27,6 +30,7 @@ chmod 0755 "$PERFORMANCE_POLICY_DIR" "$PERFORMANCE_PROOF_DIR" "$OPSPILOT_M7_TARG
 chmod 0755 "$OPSPILOT_M2_FIXTURES"
 chmod 0755 "$OPSPILOT_EXEC_FIXTURES"
 chmod 0755 "$OPSPILOT_M6_FIXTURES"
+chmod 0755 "$OPSPILOT_M8_FIXTURES"
 export POSTGRES_PASSWORD OPSPILOT_TEST_ADMIN_PASSWORD
 POSTGRES_PASSWORD=$(openssl rand -hex 24)
 OPSPILOT_TEST_ADMIN_PASSWORD=$(openssl rand -hex 24)
@@ -36,7 +40,7 @@ node="k3d-opspilot-m2-server-0"
 cleanup() {
   local result=$?
   if [[ $result -ne 0 ]]; then
-    docker compose logs --tail=25 api connector_worker performance_runner performance_controller m7-target || true
+    docker compose logs --tail=25 api connector_worker agent_worker performance_runner performance_controller m7-target m8-provider || true
   fi
   if [[ -x "$tool" ]]; then
     KUBECONFIG="$OPSPILOT_M2_FIXTURES/kubeconfig" "$tool" cluster delete "$cluster" || true
@@ -46,11 +50,14 @@ cleanup() {
   rm -f -- "$OPSPILOT_EXEC_FIXTURES"/{policy.json,executor,kube-ca.crt,password}
   rm -f -- "$OPSPILOT_M2_FIXTURES"/{cache-ca.crt,cache-cdn}
   rm -f -- "$OPSPILOT_M6_FIXTURES"/{ca.crt,server.key,token}
+  rm -f -- "$OPSPILOT_M2_FIXTURES"/{m8-ca.crt,m8-aws,m8-github,m8-waf}
+  rm -f -- "$OPSPILOT_M8_FIXTURES"/{tls.crt,tls.key,aws,session,github,waf}
   rm -f -- "$PERFORMANCE_POLICY_DIR"/{ca.crt,targets.json,next.json}
   rm -f -- "$PERFORMANCE_PROOF_DIR/proof" "$OPSPILOT_M7_TARGET"/{tls.crt,tls.key,proof}
   rmdir -- "$OPSPILOT_M2_FIXTURES"
   rmdir -- "$OPSPILOT_EXEC_FIXTURES"
   rmdir -- "$OPSPILOT_M6_FIXTURES"
+  rmdir -- "$OPSPILOT_M8_FIXTURES"
   rmdir -- "$PERFORMANCE_POLICY_DIR" "$PERFORMANCE_PROOF_DIR" "$OPSPILOT_M7_TARGET"
 }
 trap cleanup EXIT
@@ -69,11 +76,37 @@ openssl rand -hex 24 > "$OPSPILOT_M6_FIXTURES/token"
 chmod 0644 "$OPSPILOT_M6_FIXTURES"/{server.key,token}
 cp "$OPSPILOT_M6_FIXTURES/ca.crt" "$OPSPILOT_M2_FIXTURES/cache-ca.crt"
 cp "$OPSPILOT_M6_FIXTURES/token" "$OPSPILOT_M2_FIXTURES/cache-cdn"
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=m8-provider' \
+  -addext 'subjectAltName=DNS:m8-provider' \
+  -keyout "$OPSPILOT_M8_FIXTURES/tls.key" -out "$OPSPILOT_M8_FIXTURES/tls.crt" >/dev/null 2>&1
+openssl rand -hex 24 > "$OPSPILOT_M8_FIXTURES/waf"
+openssl rand -hex 24 > "$OPSPILOT_M8_FIXTURES/github"
+python3 - "$OPSPILOT_M8_FIXTURES" <<'PY'
+import json
+import secrets
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+for name in ("aws", "session"):
+    values = {
+        "access_key_id": "FIXTURE" + secrets.token_hex(8).upper(),
+        "secret_access_key": secrets.token_hex(24),
+    }
+    if name == "session":
+        values["session_token"] = secrets.token_hex(24)
+    (root / name).write_text(json.dumps(values, separators=(",", ":")))
+PY
+chmod 0644 "$OPSPILOT_M8_FIXTURES"/{tls.key,aws,session,github,waf}
+cp "$OPSPILOT_M8_FIXTURES/tls.crt" "$OPSPILOT_M2_FIXTURES/m8-ca.crt"
+for ref in aws github waf; do
+  cp "$OPSPILOT_M8_FIXTURES/$ref" "$OPSPILOT_M2_FIXTURES/m8-$ref"
+done
 curl -fsSL --retry 3 https://github.com/k3d-io/k3d/releases/download/v5.9.0/k3d-linux-amd64 -o "$tool"
 echo "06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0  $tool" | sha256sum -c
 chmod 0700 "$tool"
 docker compose config --quiet
-docker compose up --build --wait --wait-timeout 120 web connector_worker incident_relay agent_worker verification_worker m2-prometheus m2-loki m6-redis m6-telemetry
+docker compose up --build --wait --wait-timeout 120 web connector_worker incident_relay agent_worker verification_worker m2-prometheus m2-loki m6-redis m6-telemetry m8-provider
 docker compose run --rm migrate alembic check
 export OPSPILOT_M2_CIDR
 OPSPILOT_M2_CIDR=$(docker network inspect --format '{{(index .IPAM.Config 0).Subnet}}' opspilot-m2-providers)
@@ -105,6 +138,10 @@ docker compose exec -T api python - < tests/smoke/seed_providers.py
 printf '%s\n' "$OPSPILOT_TEST_ADMIN_PASSWORD" | docker compose run --rm -T migrate \
   python -m opspilot.modules.identity.bootstrap --workspace 'Providers CI' --email m1-admin@example.com --password-stdin
 python3 tests/smoke/connectors.py
+if [[ "${1:-}" == '--security-only' ]]; then
+  python3 tests/smoke/security.py
+  exit
+fi
 m7_checks() {
   docker compose up --build -d performance_controller performance_runner m7-target
   docker exec -i "$node" kubectl apply -f - < tests/fixtures/providers/performance-hpa.yml
@@ -184,6 +221,7 @@ SQL
 )
 [[ "$snapshots" == '2' ]]
 m7_checks
+python3 tests/smoke/security.py
 docker exec "$node" kubectl -n demo-a delete deployment sample
 python3 tests/smoke/connectors.py --after-delete
 docker compose stop connector_worker

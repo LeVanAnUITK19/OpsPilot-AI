@@ -22,3 +22,7 @@ executor:
   extraEgress: []
 verificationIntervalSeconds: 15
 cacheAnalyticsEnabled: false
+securityCenterEnabled: false
+runbooksEnabled: false
+awsReadEnabled: false
+githubReadEnabled: false
