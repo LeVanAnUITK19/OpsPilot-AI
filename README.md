@@ -4,7 +4,20 @@
 
 An independent AIOps platform for connecting existing infrastructure and observability systems, investigating incidents with evidence, evaluating performance, and enabling controlled remediation.
 
-**Status:** Local release candidate on design baseline v2.0. The implementation covers scoped incident triage, evidence-linked investigation, independent restart approval, verification and export. See the [portfolio demo and release report](docs/PORTFOLIO.md) and [milestone evidence](PLANS.md).
+[GitHub Release v1.0.0 (R1)](https://github.com/LeVanAnUITK19/OpsPilot-AI/releases/tag/v1.0.0) · [Portfolio demo with five Playwright screenshots](docs/PORTFOLIO.md) · [Milestone evidence](PLANS.md)
+
+## Benchmark on `main`
+
+The post-merge CI run for the `v1.0.0` commit (`e1f5e42`) measured the authenticated `GET /api/v1/incidents` endpoint with k6. The isolated fixture contained 100 incidents and used 20 concurrent viewer sessions on a GitHub-hosted Ubuntu runner. [Reproduce the release rehearsal](#release-rehearsal)
+
+| Measure | Result |
+| --- | --- |
+| Successful responses | 240 of 240 HTTP 200 |
+| Latency (p50 / p95 / p99) | 13.27 ms / 35.32 ms / 58.45 ms |
+| Throughput | 21.35 requests/s |
+| Dropped iterations | 0 |
+
+[Post-merge CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48944853186) · [Benchmark data and browser evidence](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48944853186/artifacts/16604108897)
 
 ## Product capabilities
 
