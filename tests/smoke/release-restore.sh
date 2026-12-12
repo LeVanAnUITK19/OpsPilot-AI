@@ -41,8 +41,7 @@ gpg "${seal_options[@]}" --no-symkey-cache --decrypt "$seal" |
 recovered_counts=$(query "$target_db" <<< "$snapshot_sql")
 [[ "$snapshot_counts" == "$recovered_counts" ]]
 docker compose up -d --no-deps --wait --wait-timeout 60 restore_api
-docker compose cp tests/smoke/restore_probe.py restore_api:/tmp/restore_probe.py
-docker compose exec -T restore_api python /tmp/restore_probe.py < "$OPSPILOT_RELEASE_PRIVATE/state.json"
+docker compose exec -T restore_api python /release/restore_probe.py < "$OPSPILOT_RELEASE_PRIVATE/state.json"
 finished=$(date +%s%N)
 python3 - "$start" "$failure" "$finished" "$snapshot_counts" "$OPSPILOT_RELEASE_OUTPUT/restore.json" <<'PY'
 import json

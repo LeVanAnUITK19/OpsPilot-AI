@@ -27,6 +27,8 @@ services:
       service: api
     environment:
       POSTGRES_DB: opspilot_recovery
+    volumes:
+      - ../../tests/smoke/restore_probe.py:/release/restore_probe.py:ro
     networks: [data]
 
 networks:
