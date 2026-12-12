@@ -11,7 +11,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M4 | Agent, evidence, ChatOps | VERIFIED | Isolated queue and scope tests passed locally. [Provider CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48799693481/job/150034096424) verified Kubernetes, Prometheus and Loki evidence, RCA citations and ChatOps isolation. |
 | M5 | Approval, restart, verification, local Helm, R1 gates | VERIFIED | Isolated Helm and approved Kubernetes restart passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48819047017) passed all five jobs. |
 | M6 | Cache/CDN analytics | VERIFIED | Isolated Redis and CDN fixture passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48825539239) passed all five jobs. Live Cloudflare zone verification pending. |
-| M7 | Performance Lab + scaling | IN_PROGRESS | Isolated k6, cancellation, comparisons and live HPA samples passed. Hosted CI pending. |
+| M7 | Performance Lab + scaling | VERIFIED | Isolated k6, cancellation, comparisons and HPA status passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48917950820) passed all five jobs. |
 | M8 | Defensive security, optional AWS/GitHub/runbook | NOT_STARTED | — |
 | M9 | Optional cloud deployment, release, portfolio | NOT_STARTED | — |
 
@@ -193,6 +193,7 @@ Redis and Prometheus were verified locally. Cloudflare coverage uses a synthetic
 - Local Ruff formatting and lint, `mypy src migrations tests` (83 source files), `pytest -p no:cacheprovider --basetemp <isolated-directory>` (30 tests), OpenAPI validation, generated API client check, Prettier, ESLint, TypeScript, `npm test` (3 tests) and Vite build passed.
 - Local `bash tests/smoke/provider-stack.sh --performance-only` passed E2E-18 through E2E-22 in disposable WSL Docker and k3d. It verified real k6 results and independent approval, rejected production scope and mismatched DNS, confirmed the redirect trap received no traffic, stopped on health failure, cancellation and target revocation, validated comparable and incompatible runs, and checked actual Kubernetes HPA observations, missing data and ChatOps evidence.
 - Initial isolated runs found a YAML mount parsing error and a race when the runner closed its socket after sending the result. The fixed runner used a bounded summary file and waited for the controller to consume its terminal frame; the isolated retry passed. The sandbox database accepted `0008_performance` and Alembic metadata matched.
+- Local `bash -n tests/smoke/provider-stack.sh` and `actionlint -color=false` passed. GitHub Actions passed all five jobs on `08f3c7c`, including the full provider suite, Helm and Compose migration checks, Playwright navigation and missing-data states, and a critical-vulnerability scan of the dedicated k6 runner image. [CI run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48917950820) · [Provider job](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48917950820/job/150449604244)
 
 ### Coverage
 
