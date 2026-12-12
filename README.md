@@ -4,19 +4,19 @@
 
 An independent AIOps platform for connecting existing infrastructure and observability systems, investigating incidents with evidence, evaluating performance, and enabling controlled remediation.
 
-**Status:** Design baseline v2.0 with foundation, identity and tenancy, and read-only Kubernetes, Prometheus and Loki connectors. See [PLANS.md](PLANS.md) for verification status. Product UI, API identifiers, commit messages and source code are in English. Engineering explanations are in Vietnamese.
+**Status:** Local release candidate on design baseline v2.0. The implementation covers scoped incident triage, evidence-linked investigation, independent restart approval, verification and export. See the [portfolio demo and release report](docs/PORTFOLIO.md) and [milestone evidence](PLANS.md).
 
-## Product capabilities (planned)
+## Product capabilities
 
 - Multi-project / multi-environment management and capability-aware integrations.
 - Kubernetes, Prometheus, Loki and Alertmanager integration; incident lifecycle and ChatOps.
 - Evidence-based AI investigation, restricted remediation with independent approval and recovery verification.
-- Cache/CDN analytics, authorized performance tests, autoscaling evaluation and defensive security analytics in subsequent milestones.
-- Local-first deployment, reproducible testing, AWS infrastructure and GitOps as optional extensions.
+- Opt-in cache/CDN analytics, bounded sandbox performance tests, scaling observations and defensive security analytics.
+- Local Compose and Helm deployment with reproducible release checks. AWS infrastructure and GitOps delivery remain optional.
 
-## Stack (target, not implementation status)
+## Stack
 
-React + TypeScript + Vite + Tailwind + shadcn/ui + Lucide + Recharts + TanStack Query; Python + FastAPI + Pydantic + SQLAlchemy + Alembic; PostgreSQL + Redis + Celery; LangGraph + provider adapter; Docker Compose, k3d/K3s, Helm, GitHub Actions; Terraform, AWS, ECR, Ansible, Argo CD; Prometheus, Loki, Alertmanager, Grafana; k6, Pytest, Vitest, Playwright, Trivy. Optional: pgvector, OpenTelemetry, Tempo, MCP. Pin supported versions in lockfiles during M0; do not invent version compatibility.
+The local stack uses React, TypeScript, Vite and TanStack Query, with FastAPI, SQLAlchemy, Alembic, PostgreSQL, Redis and LangGraph. Compose and Helm run the app. The release fixtures use k3d/K3s, Prometheus, Loki and Alertmanager. CI uses GitHub Actions, k6, Pytest, Vitest, Playwright and Trivy.
 
 ## Start here
 
@@ -144,6 +144,17 @@ For GitHub, use `https://api.github.com` and a repository-scoped token with **De
 
 Run `bash tests/smoke/provider-stack.sh --security-only` on a disposable Docker host. The suite uses synthetic replay rows and local HTTPS provider fixtures.
 
+### Release rehearsal
+
+On Linux amd64 or WSL2 with Docker Compose, Python 3, curl, OpenSSL, GnuPG and Node matching `apps/web/.node-version`, install the web dependencies and Chromium, then run the release fixture from the repo root.
+
+```sh
+(cd apps/web && npm ci --no-audit --no-fund && npx playwright install --with-deps chromium)
+bash tests/smoke/provider-stack.sh --release-only
+```
+
+The script uses the fixed disposable Compose and k3d project, a loopback web port and generated fixture identities. It exercises an Alertmanager incident through investigation, approval, rollout, readiness and export. The k6 process can reach only the web service over its internal benchmark network and uses 20 disposable viewer sessions. It measures a fixed API request in a 100-incident dataset. The drill restores an encrypted logical backup into a fresh database and checks scope, incident state and export through the recovery API. Test artifacts are written to a printed directory under `apps/web/test-results`. The script removes the project and private test data.
+
 ### Development checks
 
 Use Python 3.13 and `uv` for the backend. Use the Node version in `apps/web/.node-version` for the frontend. `make check-backend` and `make check-web` run the local gates. On Windows without Make, run the individual commands from the appropriate app directory.
@@ -173,7 +184,7 @@ Playwright expects an isolated Compose stack with the synthetic `m1-admin@exampl
 
 ### CI before merge
 
-GitHub Actions runs on branch pushes and PRs targeting `main`. Require **Backend checks**, **Web checks**, **Compose smoke and browser tests**, **Connector provider checks**, and **Repository and image scans** in the `main` ruleset to enforce these gates. Compose CI uses disposable credentials and volumes, exercises fresh migrations and dependency recovery, and uploads Playwright results. The workflow uses read-only repository permissions, pinned actions and image digests, and performs no deployment.
+GitHub Actions runs on branch pushes and PRs targeting `main`. Require **Backend checks**, **Web checks**, **Compose smoke and browser tests**, **Connector provider checks**, **Release rehearsal**, and **Repository and image scans** in the `main` ruleset to enforce these gates. Compose CI uses disposable credentials and volumes, exercises fresh migrations and dependency recovery, and uploads Playwright and release evidence. The workflow uses read-only repository permissions and pinned actions and image digests.
 
 ## Documentation index
 

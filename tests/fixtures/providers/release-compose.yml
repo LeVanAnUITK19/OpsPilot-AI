@@ -1,0 +1,36 @@
+services:
+  alertmanager:
+    image: prom/alertmanager:v0.32.0@sha256:58e117eabccebbff04e6643a3432d6315a2cc3a8c24ab5849bc628886bf08857
+    command: ['--config.file=/release/alertmanager.yml', '--storage.path=/alertmanager', '--cluster.listen-address=']
+    volumes:
+      - ${OPSPILOT_RELEASE_PRIVATE:?Set the disposable release directory}/receiver:/release:ro
+    networks: [edge]
+  web:
+    networks: [edge, release_benchmark]
+  release_benchmark:
+    image: grafana/k6:2.4.0@sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276
+    entrypoint: ['/bin/sh', '-ec']
+    command: ['k6 run --quiet --no-color /release/api-latency.js >&2; cat /tmp/benchmark.json']
+    environment:
+      K6_NO_USAGE_REPORT: 'true'
+    volumes:
+      - ../../tests/performance/api-latency.js:/release/api-latency.js:ro
+      - ${OPSPILOT_RELEASE_PRIVATE:?Set the disposable release directory}/sessions:/release/sessions:ro
+    networks: [release_benchmark]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    read_only: true
+    tmpfs: ['/tmp:rw,noexec,nosuid,nodev,size=16m']
+  restore_api:
+    extends:
+      file: ../../deploy/compose/compose.yml
+      service: api
+    environment:
+      POSTGRES_DB: opspilot_recovery
+    volumes:
+      - ../../tests/smoke/restore_probe.py:/release/restore_probe.py:ro
+    networks: [data]
+
+networks:
+  release_benchmark:
+    internal: true

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Request
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 from starlette.requests import ClientDisconnect
 
 from opspilot.connectors.alertmanager import CAPABILITY, TOKEN, token
@@ -19,7 +20,7 @@ from opspilot.modules.identity.security import digest
 from opspilot.modules.incidents.models import JOB_TYPE, Alert, Incident, Outbox
 from opspilot.modules.incidents.schemas import Accepted, Notification, Webhook
 from opspilot.modules.incidents.service import record_event
-from opspilot.modules.integrations.models import Integration, Job
+from opspilot.modules.integrations.models import Integration, Job, Mapping, Resource
 from opspilot.modules.integrations.router import ConnectorPolicy
 from opspilot.modules.integrations.schemas import AlertmanagerConfig
 from opspilot.modules.integrations.service import Scope, active_reference, audit
@@ -103,10 +104,48 @@ def event_time(notification: Notification) -> datetime:
     return notification.starts_at.astimezone(UTC)
 
 
-async def open_from_alert(db: AsyncSession, alert: Alert, now: datetime) -> UUID:
+async def mapped_deployment(
+    db: AsyncSession, env: UUID, namespace: str, service: str, now: datetime
+) -> UUID | None:
+    source = aliased(Integration)
+    inventory = aliased(Integration)
+    ids = (
+        await db.scalars(
+            select(Resource.id)
+            .join(Mapping, Mapping.resource_id == Resource.id)
+            .join(source, source.id == Mapping.source_integration_id)
+            .join(inventory, inventory.id == Resource.integration_id)
+            .where(
+                Resource.environment_id == env,
+                Mapping.environment_id == env,
+                Resource.namespace == namespace,
+                Resource.kind == "Deployment",
+                Resource.stale.is_(False),
+                Resource.last_seen_at >= now - timedelta(minutes=15),
+                Mapping.verified_at.is_not(None),
+                Mapping.verified_by.is_not(None),
+                Mapping.selectors == {"namespace": namespace, "service": service},
+                source.environment_id == env,
+                source.kind == "PROMETHEUS",
+                source.state == "CONNECTED",
+                inventory.environment_id == env,
+                inventory.kind == "KUBERNETES",
+                inventory.state == "CONNECTED",
+            )
+            .distinct()
+            .limit(2)
+        )
+    ).all()
+    return ids[0] if len(ids) == 1 else None
+
+
+async def open_from_alert(
+    db: AsyncSession, alert: Alert, now: datetime, resource_id: UUID | None
+) -> UUID:
     name = alert.labels.get("alertname", "Alertmanager alert")
     incident = Incident(
         environment_id=alert.environment_id,
+        resource_id=resource_id,
         title=name,
         severity=alert.labels["severity"],
         window_start=alert.episode_start,
@@ -124,6 +163,7 @@ async def open_from_alert(db: AsyncSession, alert: Alert, now: datetime) -> UUID
             "source": "ALERTMANAGER",
             "alert_id": str(alert.id),
             "integration_id": str(alert.integration_id),
+            **({"resource_id": str(resource_id)} if resource_id else {}),
         },
     )
     db.add(
@@ -216,7 +256,13 @@ async def apply_notification(
     db.add(alert)
     await db.flush()
     if status == "FIRING":
-        alert.incident_id = await open_from_alert(db, alert, now)
+        resource_id = None
+        service = notification.labels.get("service")
+        if labels.get("alertname") and service:
+            resource_id = await mapped_deployment(
+                db, integration.environment_id, labels["namespace"], service, now
+            )
+        alert.incident_id = await open_from_alert(db, alert, now, resource_id)
     return True
 
 

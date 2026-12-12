@@ -13,7 +13,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M6 | Cache/CDN analytics | VERIFIED | Isolated Redis and CDN fixture passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48825539239) passed all five jobs. Live Cloudflare zone verification pending. |
 | M7 | Performance Lab + scaling | VERIFIED | Isolated k6, cancellation, comparisons and HPA status passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48917950820) passed all five jobs. |
 | M8 | Security Center, read-only AWS/GitHub and runbooks | VERIFIED | Isolated E2E-23 and E2E-26 passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48921721425) passed all five jobs. Live provider access remains pending. |
-| M9 | Optional cloud deployment, release, portfolio | NOT_STARTED | — |
+| M9 | Local release rehearsal, benchmark, portfolio | VERIFIED | [Isolated release rehearsal](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48939091186/job/150519452034) and [portfolio](docs/PORTFOLIO.md). |
 
 Per task record: branch, FR IDs, files changed, migrations, exact test commands and outcome, security checks, unresolved limitations, next task. Do not update status to VERIFIED without actual passing evidence.
 
@@ -219,3 +219,24 @@ The k3d fixture supplied real HPA status and Deployment replica readings. It did
 ### Coverage
 
 Provider checks use synthetic local HTTPS fixtures. Live Cloudflare plan entitlements, actual AWS IAM and real GitHub repository permissions require an authorized read-only environment. Cloudflare's aggregated WAF dataset depends on the zone's plan and the provider may sample observations. [Cloudflare dataset availability](https://developers.cloudflare.com/analytics/graphql-api/limits/#dataset-availability-by-plan)
+
+## M9 Release rehearsal, benchmark and portfolio
+
+**Branch** `docs/portfolio-release`, based on verified M8 commit `4b42049` while M8 is outside `main`.
+
+- R1 alert → RCA → approval → restart → verification → report. The release fixture exercises the flow against actual local Alertmanager and k3d with separate principals. A webhook can bind an allowlisted alert to one current Deployment with an exact, administrator-verified Prometheus namespace and service mapping. Missing and ambiguous mappings leave the incident unbound. The approved API and schema are unchanged.
+- E2E-24 and NFR09. The fixture encrypts a PostgreSQL archive, restores into a separate fresh database and checks record counts, constraints, sign-in, scope and access to the closed incident report. It records a recovery-point bound and measured recovery time.
+- NFR12 and E2E-25. The release job runs the browser evidence capture, a bounded API benchmark and the deterministic assessment evaluation. The [portfolio report](docs/PORTFOLIO.md) describes the workflow and scope of the measurements.
+
+### Verification
+
+- Local Ruff formatting and lint, `mypy src migrations tests` (97 files), `pytest -p no:cacheprovider --basetemp <isolated-directory>` (35 tests), OpenAPI validation, generated client check, Prettier, ESLint, TypeScript, `npm test` (3 tests), Vite build and `actionlint -color=false` passed.
+- The local WSL Docker and k3d journey passed from Alertmanager to the closed incident and report. The workload rollout marker matched the approved action. The read-only benchmark returned HTTP 200 for 240 of 240 measured requests across 20 viewer sessions and 100 incidents, with p95 of 127.92 ms. The local WSL session was interrupted during the following restore step.
+- The offline `release_eval.py` run matched 20 of 20 curated outcomes, including five inconclusive cases. All 15 emitted references were valid. Validation rejected a fabricated ID, and denied evidence led to an inconclusive result.
+- The first CI rehearsal reached the restored database with matching counts and reported API p95 of 48.92 ms across 240 successful requests. Docker denied copying the API probe into the read-only container. The recovery API now mounts the probe read-only. [First CI rehearsal](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48938526173/job/150517597800)
+- GitHub Actions passed `bash tests/smoke/provider-stack.sh --release-only` on `63856f5`. It verified the real sandbox restart and report, 240 of 240 HTTP 200 responses at p95 of 48.26 ms, and encrypted restore into a fresh database. E2E-24 measured an RPO bound of 1.490 s and RTO of 4.622 s. E2E-25 verified the recorded pages, report download, mobile keyboard navigation and denied access. The Playwright artifact supplied five real application screenshots. [Release job](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48939091186/job/150519452034)
+- The inherited provider suite passed TC-03, TC-04, TC-31 and TC-36–39 on `6edbbdb`. The traceability table now reflects those executed cases. A later provider job reached k3d before Kubernetes served its OpenAPI schema. The runner now waits for both readiness and the schema before applying validated manifests. [Passing provider job](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48938526173/job/150517597820) · [k3d startup failure](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48939091186/job/150519451953)
+
+### Release boundary
+
+The portfolio describes a local release candidate using synthetic alerts and isolated infrastructure. The performance samples cover one API endpoint. Recovery used a fresh database on the same fixture server. Manual triage speed, live hosted-model cost, cloud deployment and production disaster recovery remain unmeasured. A release tag requires human review.
