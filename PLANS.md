@@ -227,3 +227,9 @@ Provider checks use synthetic local HTTPS fixtures. Live Cloudflare plan entitle
 - R1 alert → RCA → approval → restart → verification → report. The release fixture exercises the flow against actual local Alertmanager and k3d with separate principals. A webhook can bind an allowlisted alert to one current Deployment with an exact, administrator-verified Prometheus namespace and service mapping. Missing and ambiguous mappings leave the incident unbound. The approved API and schema are unchanged.
 - E2E-24 and NFR09. The fixture encrypts a PostgreSQL archive, restores into a separate fresh database and checks record counts, constraints, sign-in, scope and access to the closed incident report. It records a recovery-point bound and measured recovery time.
 - NFR12 and E2E-25. The release job runs the browser evidence capture, a bounded API benchmark and the deterministic assessment evaluation. The [portfolio report](docs/PORTFOLIO.md) describes the workflow and scope of the measurements.
+
+### Verification in progress
+
+- Local Ruff formatting and lint, `mypy src migrations tests` (97 files), `pytest -p no:cacheprovider --basetemp <isolated-directory>` (35 tests), OpenAPI validation, generated client check, Prettier, ESLint, TypeScript, `npm test` (3 tests), Vite build and `actionlint -color=false` passed.
+- The local WSL Docker and k3d journey passed from Alertmanager to the closed incident and report. The workload rollout marker matched the approved action. The read-only benchmark returned HTTP 200 for 240 of 240 measured requests across 20 viewer sessions and 100 incidents, with p95 of 127.92 ms. The local WSL session was interrupted during the following restore step.
+- The offline `release_eval.py` run matched 20 of 20 curated outcomes, including five inconclusive cases. All 15 emitted references were valid. Validation rejected a fabricated ID, and denied evidence led to an inconclusive result.
