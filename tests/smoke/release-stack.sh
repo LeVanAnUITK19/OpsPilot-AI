@@ -47,5 +47,6 @@ bash tests/smoke/release-restore.sh
 docker compose exec -T api python - < tests/smoke/release_eval.py > "$OPSPILOT_RELEASE_OUTPUT/evaluation.json"
 export OPSPILOT_BASE_URL="$OPSPILOT_TEST_ORIGIN"
 export OPSPILOT_RELEASE_STATE="$OPSPILOT_RELEASE_PRIVATE/state.json"
-(cd apps/web && node node_modules/playwright/cli.js test release.spec.ts --workers=1)
+(cd apps/web && node node_modules/playwright/cli.js test release.spec.ts --workers=1 \
+  --output=test-results/release-playwright)
 printf 'M9 release evidence saved to %s\n' "$OPSPILOT_RELEASE_OUTPUT"

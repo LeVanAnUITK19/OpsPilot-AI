@@ -4,13 +4,13 @@ FR-02,P0,M1,Authorization,TC-02,"RBAC theo workspace và environment grants; res
 FR-33,P0,M1,Workspace/project management,TC-33,"Bootstrap một workspace; Admin tạo project, tên unique trong workspace; không tự đăng ký SaaS; list chỉ scope cho phép.",PASS
 FR-34,P0,M1,Environment management,TC-34,"Admin tạo dev/staging/sandbox/production; P0 production chỉ read-only; hai environment độc lập, timezone UI configurable.",PASS
 FR-35,P0,M1,Membership and grants,TC-35,"Admin tạo/vô hiệu user, cấp membership/grant; thu hồi quyền hiệu lực ngay, vô hiệu user hủy session.",PASS
-FR-03,P0,M2,Integration configuration,TC-03,Admin tạo/sửa connector endpoint và secret reference; validation network/credential/scope; không trả secret.,NOT_RUN
-FR-04,P0,M2,Discovery,TC-04,"Liệt kê resource K8s được phép; lưu UID, kind, namespace, freshness; missing/stale không gán Healthy.",NOT_RUN
-FR-31,P0,M2,Multi-environment support,TC-31,Connector và cache key gắn env; mỗi env có nhiều integration; không truy vấn nhầm scope.,NOT_RUN
-FR-36,P0,M2,Connection validation,TC-36,"Test riêng reachability, TLS, auth, capability; trạng thái CONNECTED/DEGRADED/DISCONNECTED/REVOKED; không yêu cầu đủ 4 data source.",NOT_RUN
-FR-37,P0,M2,Service mapping,TC-37,Map resource UID với metrics/log labels theo env; ambiguous → cần admin xác nhận; không đoán cross-service.,NOT_RUN
-FR-38,P0,M2,Credential lifecycle,TC-38,"Rotate/revoke secret reference, audit metadata; verify trước activate; revoke vô hiệu job chưa chạy; không expose credential trong API.",NOT_RUN
-FR-39,P0,M2,Integration health,TC-39,"Job định kỳ kiểm tra capability/freshness, UI last checked, error code và degraded reason.",NOT_RUN
+FR-03,P0,M2,Integration configuration,TC-03,Admin tạo/sửa connector endpoint và secret reference; validation network/credential/scope; không trả secret.,PASS
+FR-04,P0,M2,Discovery,TC-04,"Liệt kê resource K8s được phép; lưu UID, kind, namespace, freshness; missing/stale không gán Healthy.",PASS
+FR-31,P0,M2,Multi-environment support,TC-31,Connector và cache key gắn env; mỗi env có nhiều integration; không truy vấn nhầm scope.,PASS
+FR-36,P0,M2,Connection validation,TC-36,"Test riêng reachability, TLS, auth, capability; trạng thái CONNECTED/DEGRADED/DISCONNECTED/REVOKED; không yêu cầu đủ 4 data source.",PASS
+FR-37,P0,M2,Service mapping,TC-37,Map resource UID với metrics/log labels theo env; ambiguous → cần admin xác nhận; không đoán cross-service.,PASS
+FR-38,P0,M2,Credential lifecycle,TC-38,"Rotate/revoke secret reference, audit metadata; verify trước activate; revoke vô hiệu job chưa chạy; không expose credential trong API.",PASS
+FR-39,P0,M2,Integration health,TC-39,"Job định kỳ kiểm tra capability/freshness, UI last checked, error code và degraded reason.",PASS
 FR-05,P0,M3,Overview,TC-05,"Dashboard hiển thị số service healthy/unknown, incident, metrics nếu khả dụng; mỗi số có source/time; missing khác zero.",PASS
 FR-06,P0,M3,Webhook ingest,TC-06,"Alertmanager xác thực per-integration credential, size limit, schema; trả 202 sau DB commit.",PASS
 FR-07,P0,M3,Dedup,TC-07,"Alert episode theo env/integration/fingerprint/startsAt, duplicate cập nhật last seen; event cũ không override trạng thái mới; resolved không tự đóng incident.",PASS

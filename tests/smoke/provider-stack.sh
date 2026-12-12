@@ -166,9 +166,25 @@ KUBECONFIG="$OPSPILOT_M2_FIXTURES/kubeconfig" timeout 240s "$tool" cluster creat
   --k3s-arg "--disable=traefik,servicelb,metrics-server@server:0"
 "$tool" kubeconfig get "$cluster" > "$OPSPILOT_M2_FIXTURES/kubeconfig"
 chmod 0600 "$OPSPILOT_M2_FIXTURES/kubeconfig"
+api_ready=false
+for _ in {1..30}; do
+  if docker exec "$node" kubectl --request-timeout=3s get --raw=/readyz >/dev/null 2>&1 &&
+      docker exec "$node" kubectl --request-timeout=3s get --raw=/openapi/v2 >/dev/null 2>&1; then
+    api_ready=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$api_ready" != true ]]; then
+  echo 'The disposable Kubernetes API did not serve its readiness and OpenAPI endpoints.'
+  exit 1
+fi
 docker exec -i "$node" kubectl apply -f - < tests/fixtures/providers/kubernetes.yml
 docker exec -i "$node" kubectl apply -f - < tests/fixtures/providers/restart.yaml
-docker exec "$node" kubectl -n demo-a wait pod/agent-fixture --for=condition=Ready --timeout=110s
+if ! docker exec "$node" kubectl -n demo-a wait pod/agent-fixture --for=condition=Ready --timeout=110s; then
+  docker exec "$node" kubectl -n demo-a describe pod/agent-fixture
+  exit 1
+fi
 docker exec "$node" kubectl -n demo-a rollout status deployment/restart-fixture --timeout=90s
 if [[ "${1:-}" == '--helm-only' ]]; then
   bash tests/smoke/helm-local.sh "$tool" "$cluster" "$node" "$OPSPILOT_M2_FIXTURES/kubeconfig"

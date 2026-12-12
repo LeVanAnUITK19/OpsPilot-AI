@@ -14,8 +14,30 @@ OpsPilot AI helps a team investigate an alert with scoped evidence, request a co
 
 The [release rehearsal instructions](../README.md#release-rehearsal) reproduce the journey and capture actual application screens.
 
+![The closed incident timeline with investigation, approval, execution and verification](../assets/portfolio/01-incident-timeline.png)
+
+The assessment abstained because the fixture supplied workload readiness and insufficient evidence of a fault. Independent approval allowed the controlled restart. Three subsequent Kubernetes observations confirmed workload readiness before the incident closed.
+
+![Recovery verification passes in three Kubernetes readiness windows](../assets/portfolio/03-verification.png)
+
+[Investigation and evidence](../assets/portfolio/02-investigation.png) · [Exportable incident report](../assets/portfolio/04-incident-report.png) · [Mobile viewer scoped to the other sandbox](../assets/portfolio/05-mobile-isolation.png) · [Screenshot checksums](../assets/portfolio/SHA256SUMS) · [Recording job](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48939091186/job/150519452034)
+
+## Benchmarks and recovery measurements
+
+| Measure | Observed | Fixture or limitation |
+|---|---|---|
+| API latency, local WSL | p50 **48.46 ms**, p95 **127.92 ms**, p99 **203.10 ms** | 20 independent viewer sessions and 100 incidents. The first page returned 20 rows. All 240 measured requests returned HTTP 200 at 20.11 requests/s with zero dropped iterations. |
+| API latency, GitHub-hosted Linux | p95 **48.26 ms** | Same test shape and 240 HTTP 200 responses. Host and network differ from WSL. |
+| RCA fixture evaluation | **20/20** expected outcomes, including **5** inconclusive | Curated synthetic scenarios for the built-in deterministic assessor, with no external model. The result measures adherence to fixture labels. |
+| Evidence checks | **15/15** valid cited references in the curated evaluation | The evaluator rejected a fabricated ID and abstained on denied evidence. The end-to-end incident stored three scoped evidence records and made no causal claim. |
+| Tool outcomes in the local incident | **1 OK**, **2 valid empty** | Kubernetes readiness returned data. Kubernetes events and the Prometheus query returned no matching data for that incident window. |
+| Backup recovery in CI | RPO **≤ 1.490 s**, RTO **4.622 s** | One marker written after the snapshot was absent from the restored copy. The counts and constraints matched and fresh sign-in recovered the incident and report. |
+| Manual triage comparison and hosted model cost | Unmeasured | No timed human baseline or hosted model was used. |
+
+The local API test ran on Ubuntu 24.04.4 in WSL with Docker Engine 29.1.3, Compose 5.1.4, 20 logical CPUs, and approximately 7.60 GiB available to Docker. k6 warmed each session once and then made 12 fixed, paced requests per session. The measurement covers one authenticated list endpoint through the reverse proxy with the default local database configuration. It excludes sign-in and LLM activity. [k6 scenario reference](https://grafana.com/docs/k6/latest/using-k6/scenarios/) · [CI measurements](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48939091186/job/150519452034)
+
 ## Release gates and recovery
 
-The release rehearsal checks the app behavior and records supplemental measurements. See [PLANS.md](../PLANS.md) and [requirements traceability](../contracts/traceability.csv) for exact coverage and remaining release gates. The local rehearsal uses a redeployable Docker image and an encrypted PostgreSQL archive. The recovery drill restores into a fresh database on the fixture PostgreSQL server and verifies the application with a separate API instance. Real disaster recovery also depends on the availability of backup storage and a replacement server.
+The release rehearsal checks the app behavior and records supplemental measurements. The recovery drill uses an encrypted PostgreSQL archive and restores into a fresh database on the fixture server. A separate API instance checks login, denied access across environments and the restored report. The measured recovery time covers logical restore through API verification on that server. A full disaster exercise would also need replacement infrastructure and off-host backup storage. [Milestone evidence](../PLANS.md) · [Requirements traceability](../contracts/traceability.csv)
 
 Use a verified prior application image for an application rollback. Restore a database copy only as a separate recovery operation after preserving the current state and verifying the target. The rehearsal automates these checks only for its disposable database.
