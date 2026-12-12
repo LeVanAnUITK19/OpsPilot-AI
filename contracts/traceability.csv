@@ -27,26 +27,26 @@ FR-15,P0,M4,Evidence,TC-15,"Lưu source, observation time, query template, redac
 FR-16,P0,M4,RCA,TC-16,"Summary, impact, hypothesis, supporting/contradicting IDs, confidence qualitative, missing evidence; reject reference không cùng run/scope.",PASS
 FR-17,P0,M4,ChatOps,TC-17,"Session theo env; 202 message/job; user/assistant messages; read-only tools; polling, no mutation.",PASS
 FR-26,P0,M4,Cancellation,TC-26,Cooperative cancellation investigation/chat; stale jobs fail/reconcile; mutation không coi cancellation là rollback.,PASS
-FR-18,P0,M5,Action proposal,TC-18,"Operator tạo proposal từ evidence, immutable canonical payload, target UID, verification profile, policy version; Agent chỉ đề xuất nháp.",NOT_RUN
-FR-19,P0,M5,Approval,TC-19,Approver khác proposer; approve/reject reason; expiry 15m default; optimistic version; không self approval.,NOT_RUN
-FR-20,P0,M5,Executor,TC-20,Claim atomic một lần; recheck grant/policy/hash/expiry/UID/resourceVersion và env; UNKNOWN khi external result không rõ.,NOT_RUN
-FR-21,P0,M5,Restricted restart,TC-21,"Chỉ restart Deployment sandbox allowlisted, non-GitOps; cooldown 10m; one in-flight/target; patch đúng annotation, không shell.",NOT_RUN
-FR-22,P0,M5,Recovery verification,TC-22,"Readiness + symptom metrics theo profile, 3 cửa sổ đủ dữ liệu; PASSED/FAILED/INCONCLUSIVE; không tự đóng incident.",NOT_RUN
-FR-24,P0,M5,Incident report,TC-24,"Markdown/JSON: timeline, evidence, RCA, decision, execution, verification; không raw secret; nguồn và timestamps.",NOT_RUN
-FR-CACHE-01,P1,M6,Cache metrics,TC-CACHE-01,"Hits/misses per layer, source/time, delta counters; reset-safe; not available != zero.",NOT_RUN
-FR-CACHE-02,P1,M6,Hit ratio,TC-CACHE-02,hits/(hits+misses) trong cùng scope/window; denom zero → null; CDN status khác báo riêng.,NOT_RUN
-FR-CACHE-03,P1,M6,CDN analytics,TC-CACHE-03,"Cloudflare connector read-only theo zone được cấp; cache status, origin request/bytes nếu API/gói hỗ trợ.",NOT_RUN
-FR-CACHE-04,P1,M6,Evictions and latency,TC-CACHE-04,"Redis exporter/approved provider metrics: evictions, expirations, memory, latency nếu có; không đọc key values.",NOT_RUN
-FR-CACHE-05,P1,M6,AI cache recommendation,TC-CACHE-05,"Correlate hit ratio, origin latency, DB query metrics; hypothesis evidence, no automatic TTL changes.",NOT_RUN
-FR-PERF-01,P1,M7,Test profile,TC-PERF-01,"Operator chọn registered target, fixed scenario template, bounded VU/duration, thresholds; không arbitrary script/URL.",NOT_RUN
-FR-PERF-02,P1,M7,Target authorization,TC-PERF-02,"Admin đăng ký sandbox target do mình kiểm soát, verify ownership and network allowlist; expires/revocable; no public/production target in baseline.",NOT_RUN
-FR-PERF-03,P1,M7,Controlled execution,TC-PERF-03,"Approver độc lập duyệt immutable test config; isolated runner revalidates target/policy, budget and single run per env; no AI initiation.",NOT_RUN
-FR-PERF-04,P1,M7,Monitoring results,TC-PERF-04,"Polling progress; record requested/actual load, throughput, errors, P50/P95/P99, duration, generator saturation and SLO pass/fail.",NOT_RUN
-FR-PERF-05,P1,M7,Cancellation and limits,TC-PERF-05,"Kill switch, timeout, bounded requests/resources, abort on health guardrail; revoked target stops future calls; partial result labeled.",NOT_RUN
-FR-PERF-06,P1,M7,Comparison,TC-PERF-06,Compare runs only comparable environment/config/workload/window/cache state; differences disclosed; no false improvement claim.,NOT_RUN
-FR-PERF-07,P1,M7,AI bottleneck analysis,TC-PERF-07,Read-only summary + observed infra time series and evidence; distinguish correlation and cause; no run execution tool.,NOT_RUN
-FR-SCALE-01,P1,M7,Scaling telemetry,TC-SCALE-01,"K8s HPA desired/current replicas, conditions, CPU/memory if available; AWS ASG later read-only.",NOT_RUN
-FR-SCALE-02,P1,M7,Scaling evaluation,TC-SCALE-02,"Correlate approved test run with scaling timeline, stabilization, error rate; no guarantee of scaling; no auto changes.",NOT_RUN
+FR-18,P0,M5,Action proposal,TC-18,"Operator tạo proposal từ evidence, immutable canonical payload, target UID, verification profile, policy version; Agent chỉ đề xuất nháp.",PASS
+FR-19,P0,M5,Approval,TC-19,Approver khác proposer; approve/reject reason; expiry 15m default; optimistic version; không self approval.,PASS
+FR-20,P0,M5,Executor,TC-20,Claim atomic một lần; recheck grant/policy/hash/expiry/UID/resourceVersion và env; UNKNOWN khi external result không rõ.,PASS
+FR-21,P0,M5,Restricted restart,TC-21,"Chỉ restart Deployment sandbox allowlisted, non-GitOps; cooldown 10m; one in-flight/target; patch đúng annotation, không shell.",PASS
+FR-22,P0,M5,Recovery verification,TC-22,"Readiness + symptom metrics theo profile, 3 cửa sổ đủ dữ liệu; PASSED/FAILED/INCONCLUSIVE; không tự đóng incident.",PASS
+FR-24,P0,M5,Incident report,TC-24,"Markdown/JSON: timeline, evidence, RCA, decision, execution, verification; không raw secret; nguồn và timestamps.",PASS
+FR-CACHE-01,P1,M6,Cache metrics,TC-CACHE-01,"Hits/misses per layer, source/time, delta counters; reset-safe; not available != zero.",PASS
+FR-CACHE-02,P1,M6,Hit ratio,TC-CACHE-02,hits/(hits+misses) trong cùng scope/window; denom zero → null; CDN status khác báo riêng.,PASS
+FR-CACHE-03,P1,M6,CDN analytics,TC-CACHE-03,"Cloudflare connector read-only theo zone được cấp; cache status, origin request/bytes nếu API/gói hỗ trợ.",PARTIAL
+FR-CACHE-04,P1,M6,Evictions and latency,TC-CACHE-04,"Redis exporter/approved provider metrics: evictions, expirations, memory, latency nếu có; không đọc key values.",PASS
+FR-CACHE-05,P1,M6,AI cache recommendation,TC-CACHE-05,"Correlate hit ratio, origin latency, DB query metrics; hypothesis evidence, no automatic TTL changes.",PASS
+FR-PERF-01,P1,M7,Test profile,TC-PERF-01,"Operator chọn registered target, fixed scenario template, bounded VU/duration, thresholds; không arbitrary script/URL.",PASS
+FR-PERF-02,P1,M7,Target authorization,TC-PERF-02,"Admin đăng ký sandbox target do mình kiểm soát, verify ownership and network allowlist; expires/revocable; no public/production target in baseline.",PASS
+FR-PERF-03,P1,M7,Controlled execution,TC-PERF-03,"Approver độc lập duyệt immutable test config; isolated runner revalidates target/policy, budget and single run per env; no AI initiation.",PASS
+FR-PERF-04,P1,M7,Monitoring results,TC-PERF-04,"Polling progress; record requested/actual load, throughput, errors, P50/P95/P99, duration, generator saturation and SLO pass/fail.",PASS
+FR-PERF-05,P1,M7,Cancellation and limits,TC-PERF-05,"Kill switch, timeout, bounded requests/resources, abort on health guardrail; revoked target stops future calls; partial result labeled.",PASS
+FR-PERF-06,P1,M7,Comparison,TC-PERF-06,Compare runs only comparable environment/config/workload/window/cache state; differences disclosed; no false improvement claim.,PASS
+FR-PERF-07,P1,M7,AI bottleneck analysis,TC-PERF-07,Read-only summary + observed infra time series and evidence; distinguish correlation and cause; no run execution tool.,PASS
+FR-SCALE-01,P1,M7,Scaling telemetry,TC-SCALE-01,"K8s HPA desired/current replicas, conditions, CPU/memory if available; AWS ASG later read-only.",PASS
+FR-SCALE-02,P1,M7,Scaling evaluation,TC-SCALE-02,"Correlate approved test run with scaling timeline, stabilization, error rate; no guarantee of scaling; no auto changes.",PASS
 FR-SEC-01,P1,M8,Security event ingest,TC-SEC-01,"Read-only WAF/edge provider event or synthetic replay; record provenance, event time, classification and blocked/allowed status; mask sensitive fields.",NOT_RUN
 FR-SEC-02,P1,M8,Traffic anomaly,TC-SEC-02,Compare equivalent time windows and baseline; insufficient baseline → unknown; annotate known test/deploy/campaign events.,NOT_RUN
 FR-SEC-03,P1,M8,Suspected DDoS analysis,TC-SEC-03,Evidence-based suspected/confirmed-by-provider/benign/inconclusive; traffic spike alone not confirmation; no attack generation.,NOT_RUN

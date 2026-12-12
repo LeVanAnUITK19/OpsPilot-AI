@@ -1,0 +1,122 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: opspilot-restart
+  namespace: demo-a
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: opspilot-restart
+  namespace: demo-a
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [restart-fixture]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: opspilot-restart
+  namespace: demo-a
+subjects:
+  - kind: ServiceAccount
+    name: opspilot-restart
+    namespace: demo-a
+roleRef:
+  kind: Role
+  name: opspilot-restart
+  apiGroup: rbac.authorization.k8s.io
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: opspilot-sandbox-restart
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [deployments]
+  matchConditions:
+    - name: executor-only
+      expression: "request.userInfo.username == 'system:serviceaccount:demo-a:opspilot-restart'"
+  validations:
+    - expression: >-
+        request.namespace == 'demo-a' &&
+        object.metadata.name == 'restart-fixture' &&
+        object.metadata.uid == oldObject.metadata.uid &&
+        object.metadata.labels == oldObject.metadata.labels &&
+        oldObject.metadata.labels['opspilot.io/restart-allowed'] == 'true' &&
+        object.metadata.?annotations.orValue({}) == oldObject.metadata.?annotations.orValue({}) &&
+        object.metadata.?ownerReferences.orValue([]) == oldObject.metadata.?ownerReferences.orValue([]) &&
+        object.metadata.?finalizers.orValue([]) == oldObject.metadata.?finalizers.orValue([])
+      message: Executor metadata is immutable.
+    - expression: >-
+        object.spec.?replicas == oldObject.spec.?replicas &&
+        object.spec.?strategy == oldObject.spec.?strategy &&
+        object.spec.?progressDeadlineSeconds == oldObject.spec.?progressDeadlineSeconds &&
+        object.spec.?revisionHistoryLimit == oldObject.spec.?revisionHistoryLimit &&
+        object.spec.?minReadySeconds == oldObject.spec.?minReadySeconds &&
+        object.spec.?paused == oldObject.spec.?paused &&
+        object.spec.selector == oldObject.spec.selector &&
+        object.spec.template.spec == oldObject.spec.template.spec &&
+        object.spec.template.metadata.?labels == oldObject.spec.template.metadata.?labels
+      message: Executor may not change the workload specification.
+    - expression: >-
+        has(object.spec.template.metadata.annotations) &&
+        'opspilot.io/restart-id' in object.spec.template.metadata.annotations &&
+        object.spec.template.metadata.annotations['opspilot.io/restart-id'].matches('^[0-9a-f-]{36}$') &&
+        object.spec.template.metadata.annotations.all(k,
+          k == 'opspilot.io/restart-id' ||
+          (k in oldObject.spec.template.metadata.?annotations.orValue({}) &&
+           object.spec.template.metadata.annotations[k] == oldObject.spec.template.metadata.annotations[k])) &&
+        oldObject.spec.template.metadata.?annotations.orValue({}).all(k,
+          k == 'opspilot.io/restart-id' || k in object.spec.template.metadata.annotations)
+      message: Only the restart correlation annotation may change.
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: opspilot-sandbox-restart
+spec:
+  policyName: opspilot-sandbox-restart
+  validationActions: [Deny]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: restart-fixture
+  namespace: demo-a
+  labels:
+    opspilot.io/restart-allowed: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: restart-fixture}
+  template:
+    metadata:
+      labels: {app: restart-fixture}
+      annotations:
+        fixture.opspilot.io/preserve: "true"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: fixture
+          image: busybox:1.37.0@sha256:a7dbc319b1438115a207e11930dc4bb3e643dcb3ec0bdd694bb36cd8fad289ec
+          command: ["sleep", "3600"]
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {memory: 32Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}

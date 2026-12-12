@@ -1,0 +1,35 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: m7-scale
+  namespace: demo-a
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: m7-scale}
+  template:
+    metadata:
+      labels: {app: m7-scale}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: fixture
+          image: registry.k8s.io/pause:3.10
+          resources:
+            requests: {cpu: 15m, memory: 8Mi}
+            limits: {cpu: 50m, memory: 16Mi}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: m7-scale
+  namespace: demo-a
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: m7-scale}
+  minReplicas: 1
+  maxReplicas: 2
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: {type: Utilization, averageUtilization: 65}

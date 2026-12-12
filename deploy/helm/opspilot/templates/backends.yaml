@@ -1,0 +1,88 @@
+{{- $root := . -}}
+{{- $runtimes := dict "api" "" "discovery" "opspilot.modules.integrations.worker" "relay" "opspilot.modules.incidents.relay" "agent" "opspilot.modules.agents.worker" "verifier" "opspilot.modules.remediation.verification" -}}
+{{- if .Values.executor.enabled -}}
+{{- $_ := set $runtimes "executor" "opspilot.modules.remediation.executor" -}}
+{{- end -}}
+{{- range $name, $command := $runtimes }}
+{{- $reads := and (has $name (list "api" "agent" "discovery" "verifier")) $root.Values.connectors.configMap }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels: {app.kubernetes.io/part-of: opspilot}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: {{ $name }}}
+  template:
+    metadata:
+      labels: {app: {{ $name }}, opspilot.io/role: backend}
+      annotations: {opspilot.io/release-revision: {{ quote $root.Release.Revision }}}
+    spec:
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      securityContext: {runAsUser: 10001, runAsGroup: 10001, runAsNonRoot: true}
+      initContainers: {{ include "opspilot.schemaInit" $root | nindent 8 }}
+      containers:
+        - name: {{ $name }}
+          image: {{ $root.Values.images.backend }}
+          imagePullPolicy: {{ $root.Values.pullPolicy }}
+          {{- if $command }}
+          command: ["python", "-m", {{ quote $command }}]
+          {{- end }}
+          env: {{ include "opspilot.backendEnv" $root | nindent 12 }}
+            {{- if $reads }}
+            - {name: CONNECTOR_POLICY_FILE, value: /connectors/policy.json}
+            - {name: CONNECTOR_SECRETS_DIR, value: /read-tokens}
+            {{- end }}
+            {{- if eq $name "executor" }}
+            - {name: EXECUTOR_POLICY_FILE, value: /executor/policy.json}
+            - {name: EXECUTOR_SECRETS_DIR, value: /write-tokens}
+            - {name: EXECUTOR_SECRET_REF, value: {{ quote $root.Values.executor.reference }}}
+            {{- end }}
+            {{- if eq $name "verifier" }}
+            - {name: VERIFICATION_INTERVAL_SECONDS, value: {{ quote $root.Values.verificationIntervalSeconds }}}
+            {{- end }}
+          {{- if eq $name "api" }}
+          ports: [{name: http, containerPort: 8000}]
+          readinessProbe: {httpGet: {path: /api/v1/health/ready, port: http}, timeoutSeconds: 4}
+          livenessProbe: {httpGet: {path: /api/v1/health/live, port: http}, initialDelaySeconds: 5}
+          {{- end }}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 384Mi}
+          securityContext: {{ include "opspilot.runtimeSecurity" $root | nindent 12 }}
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            {{- if $reads }}
+            - {name: connector-config, mountPath: /connectors, readOnly: true}
+            - {name: read-tokens, mountPath: /read-tokens, readOnly: true}
+            {{- end }}
+            {{- if eq $name "executor" }}
+            - {name: executor-config, mountPath: /executor, readOnly: true}
+            - {name: write-tokens, mountPath: /write-tokens, readOnly: true}
+            {{- end }}
+      volumes:
+        - {name: tmp, emptyDir: {sizeLimit: 64Mi}}
+        {{- if $reads }}
+        - name: connector-config
+          configMap: {name: {{ $root.Values.connectors.configMap }}}
+        - name: read-tokens
+          secret: {secretName: {{ required "connectors.secret is required with connectors.configMap" $root.Values.connectors.secret }}}
+        {{- end }}
+        {{- if eq $name "executor" }}
+        - name: executor-config
+          configMap: {name: {{ required "executor.policyConfigMap is required when executor is enabled" $root.Values.executor.policyConfigMap }}}
+        - name: write-tokens
+          secret: {secretName: {{ required "executor.tokenSecret is required when executor is enabled" $root.Values.executor.tokenSecret }}}
+        {{- end }}
+{{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector: {app: api}
+  ports: [{name: http, port: 8000, targetPort: http}]

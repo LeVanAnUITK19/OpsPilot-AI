@@ -7,6 +7,7 @@ x-backend: &backend
     POSTGRES_USER: ${POSTGRES_USER:-opspilot}
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://127.0.0.1:${WEB_PORT:-8080}}
+    CACHE_ANALYTICS_ENABLED: "${CACHE_ANALYTICS_ENABLED:-false}"
   networks:
     - data
   security_opt:
@@ -105,6 +106,24 @@ services:
       AGENT_DEADLINE_SECONDS: ${AGENT_DEADLINE_SECONDS:-90}
     pull_policy: never
     command: ['python', '-m', 'opspilot.modules.agents.worker']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  executor:
+    <<: *backend
+    pull_policy: never
+    command: ['python', '-m', 'opspilot.modules.remediation.executor']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  verification_worker:
+    <<: *backend
+    pull_policy: never
+    command: ['python', '-m', 'opspilot.modules.remediation.verification']
     depends_on:
       migrate:
         condition: service_completed_successfully

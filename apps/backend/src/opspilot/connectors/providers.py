@@ -2,9 +2,10 @@ import asyncio
 import json
 import re
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, TypedDict
 
+from opspilot.connectors.cache_metrics import HITS, MISSES, cf_capabilities, redis_series
 from opspilot.connectors.transport import ConnectorError, Policy, Reader, Target, reader
 from opspilot.modules.integrations.schemas import Config, ConnectionCheck, State
 
@@ -12,6 +13,8 @@ CAPABILITIES = {
     "KUBERNETES": "k8s.resources",
     "PROMETHEUS": "prometheus.metrics",
     "LOKI": "loki.logs",
+    "REDIS": "cache.read",
+    "CLOUDFLARE": "cache.read",
 }
 KUBERNETES_COLLECTIONS = {
     "Deployment": ("/apis/apps/v1", "deployments"),
@@ -127,13 +130,24 @@ async def probe(
     capability = CAPABILITIES[target.kind]
     try:
         async with asyncio.timeout(10), reader(policy, target, ref) as client:
-            for namespace in config.namespace_allowlist:
-                if target.kind == "KUBERNETES":
-                    for kind in KUBERNETES_COLLECTIONS:
-                        await kubernetes_list(client, namespace, kind, 1)
-                elif not await collect_series(client, target, {"namespace": namespace}):
+            if target.kind == "CLOUDFLARE":
+                await cf_capabilities(client, target)
+            elif target.kind == "REDIS":
+                end = datetime.now(UTC)
+                series = await redis_series(client, target, end - timedelta(minutes=5), end)
+                if not (
+                    any(series.get(HITS, {}).values()) and any(series.get(MISSES, {}).values())
+                ):
                     error = "NO_RECENT_SERIES"
                     state = "DEGRADED"
+            else:
+                for namespace in config.namespace_allowlist:
+                    if target.kind == "KUBERNETES":
+                        for kind in KUBERNETES_COLLECTIONS:
+                            await kubernetes_list(client, namespace, kind, 1)
+                    elif not await collect_series(client, target, {"namespace": namespace}):
+                        error = "NO_RECENT_SERIES"
+                        state = "DEGRADED"
     except TimeoutError:
         state, error = "DISCONNECTED", "PROVIDER_TIMEOUT"
         checks.append({"name": "reachability", "status": "FAILED", "code": error})

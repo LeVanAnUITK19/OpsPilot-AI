@@ -83,6 +83,42 @@ Mount the private connector policy and credential directory read-only in `agent_
 
 The local rule-based assessment uses structured evidence and reports when it cannot establish a root cause. The test setup uses local assessment and disables off-host tracing. Run `bash tests/smoke/incident-stack.sh` for queue, scope and cancellation tests. Run `bash tests/smoke/provider-stack.sh` for tests with the disposable Kubernetes, Prometheus and Loki services.
 
+### Sandbox remediation
+
+An administrator activates a policy for specific discovered Deployments in **Approvals → Configure sandbox policy**. Deployments need the `opspilot.io/restart-allowed=true` label. The operator triages the incident, selects supporting evidence, and submits a proposal. Another authorized approver reviews the immutable target and approves or rejects it. Verification records three observation windows. A passed verification sets the incident to Resolved and leaves closure to the operator.
+
+Provision the executor credential with a distinct Kubernetes service account restricted to GET and PATCH on explicitly named sandbox Deployments. Enforce the annotation-only patch in admission. The isolated test's Role and admission policy are in `tests/fixtures/providers/restart.yaml`. Adapt the namespace, account and names for an authorized private sandbox. Mount the write token and private endpoint policy only in the executor. The same endpoint requires a separate read-only identity for the API and verifier.
+
+**Workload readiness** checks the expected updated and available replicas. **HTTP service recovery** additionally requires fresh `opspilot_service_http_error_ratio` and `opspilot_service_http_p95_seconds` recordings in every observation window, with thresholds of 1% and 0.5 s. Unavailable telemetry results in an inconclusive check. To review an uncertain restart, an independent approver uses **Reconcile observed result** and records a reason. The history retains the original UNKNOWN result.
+
+### Local Helm
+
+Build and import the Compose runtime images into your dedicated local k3d cluster. Create a namespace named `opspilot` and provision the existing Secret `opspilot-database` with a `password` key in that namespace. Run `helm upgrade --install opspilot deploy/helm/opspilot -n opspilot --wait --wait-for-jobs`. Forward the `web` Service to loopback port 18086 and use the corresponding `publicOrigin` value. The chart assumes a functional `local-path` StorageClass and a network-policy-capable CNI. It keeps the executor disabled until its policy ConfigMap, dedicated Secret and authorized egress are configured in Helm values.
+
+The disposable suite `bash tests/smoke/provider-stack.sh` installs and uninstalls the chart, checks database schema and network isolation, and verifies the approval and restart flow against the separately scoped test workload.
+
+### Cache analytics
+
+Set `CACHE_ANALYTICS_ENABLED=true` in Compose or `cacheAnalyticsEnabled=true` in Helm to enable the API and ChatOps cache reads. Register one active Redis telemetry connector and, optionally, one Cloudflare connector per environment. Configure each endpoint and read-only credential in the server-side connector policy before opening **Integrations**.
+
+For Redis, register the private Prometheus origin as **REDIS**. Use a Redis exporter with an ACL that permits aggregate telemetry and denies access to keys. Scope the integration using `metric_labels` with a fixed `namespace` and `service`. Publish the standard exporter counters and memory gauge through this scope. Optional recording rules are `opspilot_redis_latency_p95_seconds`, `opspilot_origin_latency_p95_seconds`, and `opspilot_db_queries_total`, with an `instance` label on each series. The last two support an evidence-linked comparison in ChatOps. The analytics page shows source, timestamps and missing coverage. Its Redis ratio trend uses four intervals within the selected window.
+
+For Cloudflare, provision a zone-specific **Analytics Read** token and bind its reference and 32-character zone ID to the environment in the server policy. Use `https://api.cloudflare.com` with explicit permitted DNS address ranges, or an approved private TLS analytics relay forwarding the fixed GraphQL queries. The provider settings determine dataset availability, permitted windows and optional origin fields. CDN ratios use only explicit HIT and MISS counts. BYPASS, EXPIRED and other statuses have separate counts. Origin response bytes are unavailable when the provider does not expose that field. [Cloudflare settings documentation](https://developers.cloudflare.com/analytics/graphql-api/features/discovery/settings/)
+
+The cache page supports time windows from two minutes through six hours within the previous 31 days, subject to provider retention. Cache analysis in ChatOps uses its recent 15-minute window. The local assessment reports evidence gaps and offers advisory recommendations. [Connector policy example](examples/cache-connector-policy.json)
+
+### Performance Lab and Scaling
+
+Use `deploy/compose/performance.yml` with the base Compose file to opt in to the lab. Provision `PERFORMANCE_POLICY_DIR/targets.json`, the TLS trust bundle referenced by that policy and `PERFORMANCE_PROOF_DIR` out of band. Set `PERFORMANCE_SANDBOX_SUBNET` to an unused private subnet. Attach only an approved sandbox workload to the runner's internal network. Assign the workload the fixed address in policy and have its TLS endpoint return the ownership proof at `/.well-known/opspilot-sandbox`. Use a dedicated read-only application path for measurement. [Policy example](examples/performance-targets.json)
+
+Register the allowlisted target in **Performance Lab** and verify it. Each environment needs an active policy. The operator previews a fixed profile and threshold values. A different authorized approver reviews the configuration hash before work is queued. Ownership verification lasts 24 hours and approval lasts 15 minutes. The runner is local, has no database or connector credentials, and receives database-backed authorization pulses over a private Unix socket. It permits TLS requests only to the approved path and checks health on each response. Profile rates are 1–4 scheduled requests per second and the deployment can set lower budgets. Revocation, cancellation, a missing pulse, and a health failure stop new workload requests.
+
+The run report separates completion from SLO status. It includes measured latency, throughput, request/error counts, dropped iterations and partial results. Comparison checks target version, profile, duration, thresholds, deployment revision, dataset, runner class and cache state. ChatOps reads finished reports and scoped Kubernetes evidence. It gives advisory findings.
+
+To capture HPA observations, bind the read-only Kubernetes integration, namespace, HPA and Deployment UIDs in the target policy. Give the performance controller credentials for that connector and permit GET for those named objects. The runner never receives those credentials. Scaling shows the desired/current/ready timeline, sampled CPU or memory utilization when available, and any observed time from replica demand to an increase in ready replicas. Reported timing depends on the sampling interval.
+
+Run `bash tests/smoke/provider-stack.sh --performance-only` with Docker on a disposable Linux amd64 host to exercise the sandbox runner and HPA queries. The full provider CI uses the same fixture. [Grafana k6 options](https://grafana.com/docs/k6/latest/using-k6/k6-options/reference/)
+
 ### Development checks
 
 Use Python 3.13 and `uv` for the backend. Use the Node version in `apps/web/.node-version` for the frontend. `make check-backend` and `make check-web` run the local gates. On Windows without Make, run the individual commands from the appropriate app directory.

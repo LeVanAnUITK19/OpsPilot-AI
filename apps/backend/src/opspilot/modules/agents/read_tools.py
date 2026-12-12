@@ -16,12 +16,20 @@ from opspilot.connectors.providers import (
 )
 from opspilot.connectors.transport import ConnectorError, Policy, Reader, reader
 from opspilot.modules.agents.schemas import ToolStatus
+from opspilot.modules.analytics.cache import Layer, cache_analytics, valid_window
 from opspilot.modules.incidents.schemas import Window
 from opspilot.modules.integrations.models import Integration, Mapping, Resource
 from opspilot.modules.integrations.service import active_reference, target_config
+from opspilot.modules.performance.models import Run
 
 Tool = Literal[
-    "get_resource_health", "get_kubernetes_events", "get_pod_logs", "query_metrics", "query_logs"
+    "get_resource_health",
+    "get_kubernetes_events",
+    "get_pod_logs",
+    "query_metrics",
+    "query_logs",
+    "query_cache_metrics",
+    "get_performance_result",
 ]
 
 METRICS = {
@@ -63,12 +71,16 @@ REASONS = frozenset(
 @dataclass(frozen=True)
 class Call:
     name: Tool
-    resource_id: UUID
+    resource_id: UUID | None
     window: Window
     template: str | None = None
     previous: bool = False
 
     def args(self) -> dict[str, object]:
+        if self.name == "query_cache_metrics":
+            return {"layer": self.template, "window": self.window.model_dump(mode="json")}
+        if self.name == "get_performance_result":
+            return {"run_id": str(self.resource_id)}
         args: dict[str, object] = {"resource_id": str(self.resource_id)}
         if self.name in {"get_kubernetes_events", "query_metrics", "query_logs"}:
             args["window"] = self.window.model_dump(mode="json")
@@ -479,6 +491,67 @@ async def loki_read(client: Reader, labels: dict[str, str], call: Call) -> Readi
 
 
 async def execute(db: AsyncSession, policy: Policy, env: UUID, call: Call) -> Reading:
+    if call.name == "get_performance_result":
+        row = await db.scalar(
+            select(Run).where(
+                Run.id == call.resource_id,
+                Run.environment_id == env,
+                Run.state.in_(("SUCCEEDED", "FAILED", "ABORTED", "CANCELLED")),
+            )
+        )
+        if row is None:
+            return reading("Performance Lab", {}, "No recorded test result exists in this scope.")
+        measurements = row.result or {}
+        return reading(
+            "Performance Lab",
+            {
+                "performance_run_id": str(row.id),
+                "state": row.state,
+                "slo": row.slo_result,
+                **{
+                    key: measurements.get(key)
+                    for key in (
+                        "p95_ms",
+                        "error_rate",
+                        "completed_requests",
+                        "dropped_iterations",
+                        "scaling",
+                        "partial",
+                    )
+                },
+            },
+            "Read recorded k6 metrics and aligned Kubernetes observations.",
+            observed_at=row.finished_at,
+        )
+    if call.name == "query_cache_metrics":
+        if call.template not in {"REDIS", "CDN"} or not valid_window(
+            call.window, datetime.now(UTC)
+        ):
+            raise ConnectorError("policy", "INVALID_CACHE_REQUEST")
+        layer: Layer = "CDN" if call.template == "CDN" else "REDIS"
+        result, _ = await cache_analytics(db, policy, env, layer, call.window)
+        available = [row for row in result.metrics if row.status == "OK"]
+        if not available:
+            return reading(layer, {}, "Cache telemetry was unavailable for the selected window.")
+        return reading(
+            available[0].source,
+            {
+                "cache_layer": layer,
+                "hit_ratio": result.hit_ratio,
+                "hits": result.hits,
+                "misses": result.misses,
+                "trend": [
+                    {"name": row.name, "time": row.observed_at.isoformat(), "value": row.value}
+                    for row in available
+                    if row.name.endswith("_sample") and row.observed_at
+                ],
+            },
+            "Read aggregate cache and available backing-service telemetry.",
+            observed_at=max(
+                (row.observed_at for row in available if row.observed_at), default=None
+            ),
+        )
+    assert call.resource_id is not None
     resource, kube = await resource_and_connector(db, env, call.resource_id)
     integration = kube
     labels: dict[str, str] = {}

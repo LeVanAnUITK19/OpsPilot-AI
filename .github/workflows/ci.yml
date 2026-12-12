@@ -157,12 +157,17 @@ jobs:
   providers:
     name: Connector provider checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: bash tests/smoke/provider-stack.sh
+      - name: Check local Helm chart
+        run: |
+          helm lint deploy/helm/opspilot
+          helm template opspilot deploy/helm/opspilot --namespace opspilot >/dev/null
+      - name: Verify providers, scoped restart, cache analytics, k6 and HPA
+        run: bash tests/smoke/provider-stack.sh
 
   security:
     name: Repository and image scans
@@ -185,8 +190,9 @@ jobs:
         run: |
           docker compose build --pull api web postgres
           docker compose pull redis
+          docker build --pull --target performance-runner -t opspilot-performance-runner:m7 apps/backend
           mkdir -p "$RUNNER_TEMP/image-scan/cache"
-          images=$(docker compose config --images | sort -u)
+          images=$( { docker compose config --images; echo opspilot-performance-runner:m7; } | sort -u)
           scan_status=0
           while IFS= read -r image; do
             echo "Scanning $image"

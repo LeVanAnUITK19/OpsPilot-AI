@@ -1,0 +1,22 @@
+[
+  {
+    "environment_id": "00000000-0000-4000-8000-000000000001",
+    "kind": "REDIS",
+    "origin": "https://prometheus.monitoring.internal",
+    "networks": ["10.40.5.0/24"],
+    "namespaces": ["demo-a"],
+    "metric_labels": {"namespace": "demo-a", "service": "demo-cache"},
+    "secret_refs": ["local-vault://redis-demo-a"],
+    "ca_file": "/connectors/monitoring-ca.crt"
+  },
+  {
+    "environment_id": "00000000-0000-4000-8000-000000000001",
+    "kind": "CLOUDFLARE",
+    "origin": "https://cloudflare-egress.monitoring.internal",
+    "networks": ["10.40.5.0/24"],
+    "namespaces": ["demo-a"],
+    "zone_id": "00000000000000000000000000000000",
+    "secret_refs": ["local-vault://cloudflare-demo-a"],
+    "ca_file": "/connectors/monitoring-ca.crt"
+  }
+]

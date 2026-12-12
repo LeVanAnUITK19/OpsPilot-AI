@@ -15,7 +15,14 @@ import {
 type Integration = components['schemas']['Integration'];
 type Kind = components['schemas']['IntegrationCreate']['kind'];
 type Job = components['schemas']['Job'];
-const kinds: Kind[] = ['KUBERNETES', 'PROMETHEUS', 'LOKI', 'ALERTMANAGER'];
+const kinds: Kind[] = [
+  'KUBERNETES',
+  'PROMETHEUS',
+  'LOKI',
+  'ALERTMANAGER',
+  'REDIS',
+  'CLOUDFLARE',
+];
 
 type Props = {
   session: Session;

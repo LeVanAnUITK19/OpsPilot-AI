@@ -9,9 +9,9 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M2 | Integrations, discovery, mappings | VERIFIED | E2E-02 passed against a disposable K3s, Prometheus and Loki stack. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48788787127) passed all five jobs. |
 | M3 | Incidents, alerts, dashboard | VERIFIED | Local Alertmanager and broker-outage integration passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48794613126) passed all five jobs, including the live provider dashboard and Playwright. |
 | M4 | Agent, evidence, ChatOps | VERIFIED | Isolated queue and scope tests passed locally. [Provider CI](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48799693481/job/150034096424) verified Kubernetes, Prometheus and Loki evidence, RCA citations and ChatOps isolation. |
-| M5 | Approval, restart, verification, local Helm, R1 gates | NOT_STARTED | — |
-| M6 | Cache/CDN analytics | NOT_STARTED | — |
-| M7 | Performance Lab + scaling | NOT_STARTED | — |
+| M5 | Approval, restart, verification, local Helm, R1 gates | VERIFIED | Isolated Helm and approved Kubernetes restart passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48819047017) passed all five jobs. |
+| M6 | Cache/CDN analytics | VERIFIED | Isolated Redis and CDN fixture passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48825539239) passed all five jobs. Live Cloudflare zone verification pending. |
+| M7 | Performance Lab + scaling | VERIFIED | Isolated k6, cancellation, comparisons and HPA status passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48917950820) passed all five jobs. |
 | M8 | Defensive security, optional AWS/GitHub/runbook | NOT_STARTED | — |
 | M9 | Optional cloud deployment, release, portfolio | NOT_STARTED | — |
 
@@ -132,3 +132,69 @@ The test receivers and data sources run on private disposable networks. Recordin
 ### Scope
 
 The local deterministic assessment provider operates without an external model API or off-host tracing. Investigation is operator-triggered. Policy-driven auto-investigation needs an active policy. Changes to workloads and approvals belong to later milestones.
+
+## M5 Sandbox remediation, recovery verification and Helm
+
+**Branch** `feature/remediation-approval`, stacked on verified M4 at `ac80eca` because M4 is still outside `main`.
+
+- FR-18 / FR-19. Operators submit a versioned proposal with incident-scoped evidence, expected outcome and a verification profile. The API locks the policy and target identity into the hashed payload. The independent decision validates workspace and environment grants, hash, version and expiry.
+- FR-20 / FR-21. A dedicated executor claims durable jobs once and checks policy, actor grants, cooldown and target UID/resourceVersion. It can patch only the restart correlation annotation. Transport ambiguity and an expired execution lease become UNKNOWN. A separate human reconciliation records live observations without rewriting the historical outcome.
+- FR-22 / FR-24. A read-only worker checks the approved rollout and symptom profile over three windows. A retry after a confirmed restart stays bound to its rollout and approved profile. The UI presents verification, and incident reports export versioned Markdown and JSON with timestamped, redacted evidence and action history. Verified incidents remain available for operator closure.
+- Migration `0006_remediation` adds the six canonical M5 tables and constraints. The local Helm chart defines the web/API, migration Job, PostgreSQL PVC, Redis, separate runtimes and default-deny NetworkPolicies. The executor is opt-in and its credentials mount only in that runtime.
+
+### Verification on 2026-12-11
+
+- Local Ruff formatting and lint, `mypy src migrations tests` (65 source files), and `pytest -p no:cacheprovider` (20 tests) passed. Unit tests covered wrong UID, GitOps exclusion, deployment readiness and an ambiguous transport failure after one fixed patch attempt.
+- Local OpenAPI validation, generated client check, Prettier, TypeScript, ESLint, `npm test` (3 tests), Vite build, `actionlint -color=false` and Helm lint passed.
+- On `ceb7dd7`, GitHub Actions passed backend, web, migration/Compose/Playwright and security scans. The provider job passed approval, denial on a changed resourceVersion, a real Kubernetes restart, three readiness windows, missing HTTP telemetry, cooldown and report export. Helm then failed because the fresh k3d cluster had no kubeconfig at the supplied path. The script now explicitly exports its isolated cluster credentials before calling Helm. [First run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48804180336)
+- The local retry reached the Helm release and identified two fixture setup failures. The storage helper now uses the already loaded, pinned BusyBox image, and the PostgreSQL Secret stores the generated password without a trailing newline. The synthetic HTTP symptom test passed locally against real Prometheus, kept the incident Triaged and preserved the readiness evidence.
+- The next local diagnostic run bound the PVC and started PostgreSQL. Kubernetes service links populated `POSTGRES_PORT` with a URL, which failed the application's typed settings during migration. The chart now disables service link injection and uses DNS for service discovery.
+- Local `bash tests/smoke/provider-stack.sh --helm-only` passed in WSL with a fresh k3d cluster. It installed the chart, served the web and database-backed API readiness, verified Alembic head `0006_remediation`, denied a direct web-to-PostgreSQL connection, uninstalled the release and deleted the test cluster and Compose volume.
+- GitHub Actions passed all five jobs on `494a46c`, including the complete provider stack and its lost-executor-result reconciliation test. [CI run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48818047235)
+- GitHub Actions passed all five jobs on `b71e52b`: Backend checks, Web checks, Compose smoke and browser tests, Connector provider checks, and Repository and image scans. The full provider run exercised admission denial for changes outside the restart annotation, an actual rollout, an expired execution lease without a duplicate patch, independent reconciliation, and an approved HTTP recovery profile that kept the incident triaged while errors persisted. Retrying with the approved HTTP profile kept the original rollout binding and still failed. A readiness-only retry returned HTTP 409. [CI run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48819047017) · [Provider job](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48819047017/job/150102554664)
+
+### Release scope
+
+The Compose provider suite verifies remediation against a sandbox fixture in k3d. The Helm smoke deploys the default chart with the executor disabled. A complete browser-driven R1 rehearsal from Alertmanager through report export across the two sandbox environments remains a release acceptance check.
+
+## M6 Redis and CDN analytics
+
+**Branch** `feature/cache-analytics`, stacked on the verified M5 commit `387a269` while M5 is outside `main`.
+
+- FR-CACHE-01 / FR-CACHE-02 / FR-CACHE-04. `connectors/cache_metrics.py` and `modules/analytics/cache.py` read fixed aggregate Redis exporter series through a scoped Prometheus integration. The calculation pairs comparable instance labels and scrapes, handles resets per series, and preserves nulls for unavailable data and zero denominators. Cache Analytics displays the ratio, trend, counts, source and timestamps.
+- FR-CACHE-03. The Cloudflare adapter uses fixed analytics queries, a zone bound by server policy and an Analytics Read token. Dataset capabilities and plan windows are checked before use. BYPASS and other statuses have independent counts. Origin metrics depend on reported origin fields.
+- FR-CACHE-05. The scoped `query_cache_metrics` tool supplies aggregate evidence to the existing local ChatOps assessment. The comparison uses aligned hit-ratio, origin-latency and DB-query intervals. It reports missing evidence and keeps recommendations advisory.
+- Migration `0007_analytics` implements the canonical aggregate snapshot table. Compose and Helm keep the provider reads opt-in. The approved API and schema contracts define the implementation.
+
+### Verification
+
+- Local backend `mypy src migrations tests` passed (72 source files) and `pytest -p no:cacheprovider` passed (25 tests), including reset, zero traffic, stale/missing data, CDN BYPASS, foreign-zone response rejection and cited cache assessment.
+- Local Ruff formatting and lint, OpenAPI validation, generated API client check, Prettier, ESLint, TypeScript, `npm test` (3 tests) and Vite build passed. Vitest's default worker spawn was denied by the Windows sandbox, then passed when rerun with process-launch permission.
+- Local `bash tests/smoke/provider-stack.sh` passed in a disposable WSL Docker and k3d environment. The Redis telemetry ACL denied a key read. The system observed 3 hits and 1 miss from Redis through Prometheus, stored aggregate snapshots, and denied a cross-environment read. The synthetic Cloudflare TLS fixture returned 30 HIT, 10 MISS and 50 BYPASS requests, with the ratio at 75% and origin bytes unavailable. The ChatOps reply linked scoped cache evidence.
+- Helm lint, template with cache enabled, and isolated install, readiness, Alembic head `0007_analytics`, metadata check, network isolation and uninstall passed. The standard chart keeps cache reads opt-in.
+- GitHub Actions passed Backend checks, Web checks, Compose smoke and browser tests, Connector provider checks, and Repository and image scans on `ddae599`. The provider suite verified the Redis and CDN fixtures. Playwright exercised the Cache Analytics page and captured its disabled deployment state. [CI run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48825539239) · [Provider job](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48825539239/job/150125639133)
+
+### Provider coverage
+
+Redis and Prometheus were verified locally. Cloudflare coverage uses a synthetic TLS fixture and zone-scope tests. Verification against a live Cloudflare zone and that zone's plan entitlements remains pending.
+
+## M7 Performance Lab and scaling evaluation
+
+**Branch** `feature/performance-lab`, based on verified M6 commit `a273f7f` while M6 is outside `main`.
+
+- FR-PERF-01 through FR-PERF-03. The Performance API registers server-allowlisted sandbox targets and verifies endpoint ownership. It queues approved immutable requests through the transactional outbox. The controller checks current target, policy and actor grants before dispatch and periodically during execution.
+- FR-PERF-04 / FR-PERF-05. The internal k6 runner uses a pinned runtime, a fixed scenario, enforced request budgets and a private control socket. The run tracks measurements and cancellation separately from its SLO outcome.
+- FR-PERF-06 / FR-PERF-07. The comparison discloses incompatible run conditions, and ChatOps reads final scoped measurements as evidence.
+- FR-SCALE-01 / FR-SCALE-02. The controller captures Kubernetes HPA and Deployment samples bound to their configured UIDs. Scaling aligns those samples with the approved run, records observable replica changes and reports coverage gaps.
+- Additive migration `0008_performance` follows the canonical target, run and decision schemas.
+
+### Verification
+
+- Local Ruff formatting and lint, `mypy src migrations tests` (83 source files), `pytest -p no:cacheprovider --basetemp <isolated-directory>` (30 tests), OpenAPI validation, generated API client check, Prettier, ESLint, TypeScript, `npm test` (3 tests) and Vite build passed.
+- Local `bash tests/smoke/provider-stack.sh --performance-only` passed E2E-18 through E2E-22 in disposable WSL Docker and k3d. It verified real k6 results and independent approval, rejected production scope and mismatched DNS, confirmed the redirect trap received no traffic, stopped on health failure, cancellation and target revocation, validated comparable and incompatible runs, and checked actual Kubernetes HPA observations, missing data and ChatOps evidence.
+- Initial isolated runs found a YAML mount parsing error and a race when the runner closed its socket after sending the result. The fixed runner used a bounded summary file and waited for the controller to consume its terminal frame; the isolated retry passed. The sandbox database accepted `0008_performance` and Alembic metadata matched.
+- Local `bash -n tests/smoke/provider-stack.sh` and `actionlint -color=false` passed. GitHub Actions passed all five jobs on `08f3c7c`, including the full provider suite, Helm and Compose migration checks, Playwright navigation and missing-data states, and a critical-vulnerability scan of the dedicated k6 runner image. [CI run](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48917950820) · [Provider job](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48917950820/job/150449604244)
+
+### Coverage
+
+The k3d fixture supplied real HPA status and Deployment replica readings. It did not provide CPU/memory utilization or trigger a metrics-driven scale-out. Scale timing and stabilization were exercised with a deterministic timeline. Live autoscaling effectiveness is unmeasured.

@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: opspilot-migrate-{{ .Release.Revision }}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 210
+  ttlSecondsAfterFinished: 1800
+  template:
+    metadata:
+      labels: {app: migrate, opspilot.io/role: backend}
+    spec:
+      enableServiceLinks: false
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001}
+      containers:
+        - name: migrate
+          image: {{ .Values.images.backend }}
+          imagePullPolicy: {{ .Values.pullPolicy }}
+          env: {{ include "opspilot.backendEnv" . | nindent 12 }}
+          command:
+            - python
+            - -c
+            - |
+              import subprocess
+              import time
+              import psycopg
+              import os
+              for _ in range(60):
+                  try:
+                      with psycopg.connect(host="postgres", dbname="opspilot", user="opspilot",
+                                           password=os.environ["POSTGRES_PASSWORD"], connect_timeout=2):
+                          break
+                  except psycopg.OperationalError:
+                      time.sleep(2)
+              else:
+                  raise SystemExit("PostgreSQL unavailable")
+              subprocess.run(["alembic", "upgrade", "head"], check=True)
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 384Mi}
+          securityContext: {{ include "opspilot.runtimeSecurity" . | nindent 12 }}

@@ -1,0 +1,17 @@
+services:
+  executor:
+    environment:
+      EXECUTOR_POLICY_FILE: /executor/policy.json
+      EXECUTOR_SECRETS_DIR: /executor
+      EXECUTOR_SECRET_REF: local-vault://executor
+    volumes:
+      - ${OPSPILOT_EXEC_FIXTURES:?Set the dedicated executor fixture directory}:/executor:ro
+    networks: [data, providers]
+  verification_worker:
+    environment:
+      CONNECTOR_POLICY_FILE: /fixtures/policy.json
+      CONNECTOR_SECRETS_DIR: /fixtures
+      VERIFICATION_INTERVAL_SECONDS: '5'
+    volumes:
+      - ${OPSPILOT_M2_FIXTURES:?Set the disposable connector fixture directory}:/fixtures:ro
+    networks: [data, providers]

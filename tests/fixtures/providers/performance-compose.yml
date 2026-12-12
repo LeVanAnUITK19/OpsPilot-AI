@@ -1,0 +1,21 @@
+services:
+  performance_controller:
+    environment:
+      CONNECTOR_POLICY_FILE: /fixtures/policy.json
+      CONNECTOR_SECRETS_DIR: /fixtures
+    networks: [data, providers]
+    volumes:
+      - ${OPSPILOT_M2_FIXTURES:?Set the disposable fixture directory}:/fixtures:ro
+  m7-target:
+    image: opspilot-backend:m2
+    pull_policy: never
+    command: ['python', '/fixture/performance_target.py']
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    volumes:
+      - ../../tests/smoke/performance_target.py:/fixture/performance_target.py:ro
+      - ${OPSPILOT_M7_TARGET:?Set the disposable target files}:/target:ro
+    networks:
+      performance_target:
+        ipv4_address: 172.30.97.10

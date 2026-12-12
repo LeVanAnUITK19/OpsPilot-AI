@@ -6,7 +6,7 @@ from pydantic import Field, StringConstraints
 
 from opspilot.modules.identity.schemas import Input, Name, Record
 
-Kind = Literal["KUBERNETES", "PROMETHEUS", "LOKI"]
+Kind = Literal["KUBERNETES", "PROMETHEUS", "LOKI", "REDIS", "CLOUDFLARE"]
 State = Literal["PENDING", "CONNECTED", "DEGRADED", "DISCONNECTED", "REVOKED"]
 Endpoint = Annotated[str, StringConstraints(max_length=500)]
 Reference = Annotated[str, StringConstraints(max_length=128)]

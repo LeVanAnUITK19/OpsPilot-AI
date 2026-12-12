@@ -16,10 +16,13 @@ from opspilot.core.config import Settings
 from opspilot.core.db import create_database_engine
 from opspilot.core.errors import ApiError, error_response
 from opspilot.modules.agents.router import router as agents_router
+from opspilot.modules.analytics.router import router as analytics_router
 from opspilot.modules.identity import admin, auth, tenancy
 from opspilot.modules.incidents import dashboard, webhook
 from opspilot.modules.incidents.router import router as incidents_router
 from opspilot.modules.integrations.router import router as integrations_router
+from opspilot.modules.performance.router import router as performance_router
+from opspilot.modules.remediation.router import router as remediation_router
 
 
 @asynccontextmanager
@@ -37,7 +40,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.broker = broker
     app.state.settings = settings
     app.state.connector_policy = Policy(
-        settings.connector_policy_file, settings.connector_secrets_dir
+        settings.connector_policy_file,
+        settings.connector_secrets_dir,
+        settings.cache_analytics_enabled,
     )
     try:
         yield
@@ -61,6 +66,9 @@ for module_router in (
     dashboard.router,
     webhook.router,
     agents_router,
+    remediation_router,
+    analytics_router,
+    performance_router,
 ):
     app.include_router(module_router, prefix="/api/v1")
 
