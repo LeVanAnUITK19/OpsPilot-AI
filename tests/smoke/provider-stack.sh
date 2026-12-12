@@ -3,6 +3,14 @@ set -euo pipefail
 export COMPOSE_FILE=deploy/compose/compose.yml:tests/fixtures/providers/compose.yml:tests/fixtures/providers/remediation-compose.yml:tests/fixtures/providers/cache-compose.yml
 COMPOSE_FILE+=:deploy/compose/performance.yml:tests/fixtures/providers/performance-compose.yml
 COMPOSE_FILE+=:tests/fixtures/providers/security-compose.yml
+if [[ "${1:-}" == '--release-only' ]]; then
+  docker_socket=${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}')}
+  if [[ "$docker_socket" != unix:///* ]]; then
+    echo 'The release rehearsal requires a local Docker socket.'
+    exit 1
+  fi
+  COMPOSE_FILE+=:tests/fixtures/providers/release-compose.yml
+fi
 export CACHE_ANALYTICS_ENABLED=true
 export SECURITY_CENTER_ENABLED=true RUNBOOKS_ENABLED=true AWS_READ_ENABLED=true GITHUB_READ_ENABLED=true
 export COMPOSE_PROJECT_NAME=opspilot-m2-ci
@@ -21,6 +29,15 @@ OPSPILOT_M2_FIXTURES=$(mktemp -d)
 OPSPILOT_EXEC_FIXTURES=$(mktemp -d)
 OPSPILOT_M6_FIXTURES=$(mktemp -d)
 OPSPILOT_M8_FIXTURES=$(mktemp -d)
+if [[ "${1:-}" == '--release-only' ]]; then
+  export OPSPILOT_RELEASE_PRIVATE OPSPILOT_RELEASE_OUTPUT
+  export POSTGRES_DB=opspilot POSTGRES_USER=opspilot
+  export PUBLIC_ORIGIN="$OPSPILOT_TEST_ORIGIN"
+  OPSPILOT_RELEASE_PRIVATE=$(mktemp -d /tmp/opspilot-release.XXXXXXXXXX)
+  mkdir -p apps/web/test-results
+  OPSPILOT_RELEASE_OUTPUT=$(mktemp -d "$PWD/apps/web/test-results/opspilot-release.XXXXXXXXXX")
+  mkdir -m 0755 "$OPSPILOT_RELEASE_PRIVATE"/{receiver,sessions}
+fi
 export PERFORMANCE_POLICY_DIR PERFORMANCE_PROOF_DIR OPSPILOT_M7_TARGET
 export PERFORMANCE_SANDBOX_SUBNET=172.30.97.0/24
 PERFORMANCE_POLICY_DIR=$(mktemp -d)
@@ -41,17 +58,35 @@ cleanup() {
   local result=$?
   if [[ $result -ne 0 ]]; then
     docker compose logs --tail=25 api connector_worker agent_worker performance_runner performance_controller m7-target m8-provider || true
+    if [[ -n "${OPSPILOT_RELEASE_PRIVATE:-}" ]]; then
+      docker compose logs --tail=25 alertmanager executor restore_api || true
+    fi
   fi
   if [[ -x "$tool" ]]; then
     KUBECONFIG="$OPSPILOT_M2_FIXTURES/kubeconfig" "$tool" cluster delete "$cluster" || true
   fi
   docker compose down --volumes --remove-orphans
-  rm -f -- "$OPSPILOT_M2_FIXTURES"/{k3d,kubeconfig,kube-ca.crt,kube,kube-next,kube-invalid,policy.json,policy.tmp,test-state.json,restart-state.json,restart-marker}
   rm -f -- "$OPSPILOT_EXEC_FIXTURES"/{policy.json,executor,kube-ca.crt,password}
   rm -f -- "$OPSPILOT_M2_FIXTURES"/{cache-ca.crt,cache-cdn}
   rm -f -- "$OPSPILOT_M6_FIXTURES"/{ca.crt,server.key,token}
   rm -f -- "$OPSPILOT_M2_FIXTURES"/{m8-ca.crt,m8-aws,m8-github,m8-waf}
   rm -f -- "$OPSPILOT_M8_FIXTURES"/{tls.crt,tls.key,aws,session,github,waf}
+  if [[ "${1:-}" == '--release-only' ]]; then
+    local env
+    env=$(python3 -c 'import json,sys,uuid; print(uuid.UUID(json.load(open(sys.argv[1]))["environment"]))' "$OPSPILOT_M2_FIXTURES/test-state.json" 2>/dev/null) || env=''
+    if [[ -n "$env" && -d "$OPSPILOT_M2_FIXTURES/alertmanager/$env" ]]; then
+      rm -f -- "$OPSPILOT_M2_FIXTURES/alertmanager/$env/release"
+      rmdir -- "$OPSPILOT_M2_FIXTURES/alertmanager/$env"
+      rmdir -- "$OPSPILOT_M2_FIXTURES/alertmanager"
+    fi
+    case "${OPSPILOT_RELEASE_PRIVATE:-}" in
+      /tmp/opspilot-release.*)
+        gpgconf --homedir "$OPSPILOT_RELEASE_PRIVATE/gnupg" --kill all || true
+        rm -rf -- "$OPSPILOT_RELEASE_PRIVATE" ;;
+      *) echo 'Unexpected disposable release directory'; return 1 ;;
+    esac
+  fi
+  rm -f -- "$OPSPILOT_M2_FIXTURES"/{k3d,kubeconfig,kube-ca.crt,kube,kube-next,kube-invalid,policy.json,policy.tmp,test-state.json,restart-state.json,restart-marker}
   rm -f -- "$PERFORMANCE_POLICY_DIR"/{ca.crt,targets.json,next.json}
   rm -f -- "$PERFORMANCE_PROOF_DIR/proof" "$OPSPILOT_M7_TARGET"/{tls.crt,tls.key,proof}
   rmdir -- "$OPSPILOT_M2_FIXTURES"
@@ -59,8 +94,14 @@ cleanup() {
   rmdir -- "$OPSPILOT_M6_FIXTURES"
   rmdir -- "$OPSPILOT_M8_FIXTURES"
   rmdir -- "$PERFORMANCE_POLICY_DIR" "$PERFORMANCE_PROOF_DIR" "$OPSPILOT_M7_TARGET"
+  if [[ "${1:-}" == '--release-only' ]]; then
+    test -z "$(docker ps -aq --filter label=com.docker.compose.project=opspilot-m2-ci)"
+    test -z "$(docker volume ls -q --filter label=com.docker.compose.project=opspilot-m2-ci)"
+    test -z "$(docker network ls -q --filter label=com.docker.compose.project=opspilot-m2-ci)"
+    test -z "$(docker ps -aq --filter label=k3d.cluster=opspilot-m2)"
+  fi
 }
-trap cleanup EXIT
+trap 'cleanup "${1:-}"' EXIT
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=m7-target' \
   -addext 'subjectAltName=DNS:m7-target' \
   -keyout "$OPSPILOT_M7_TARGET/tls.key" -out "$OPSPILOT_M7_TARGET/tls.crt" >/dev/null 2>&1
@@ -138,6 +179,10 @@ docker compose exec -T api python - < tests/smoke/seed_providers.py
 printf '%s\n' "$OPSPILOT_TEST_ADMIN_PASSWORD" | docker compose run --rm -T migrate \
   python -m opspilot.modules.identity.bootstrap --workspace 'Providers CI' --email m1-admin@example.com --password-stdin
 python3 tests/smoke/connectors.py
+if [[ "${1:-}" == '--release-only' ]]; then
+  bash tests/smoke/release-stack.sh "$node"
+  exit
+fi
 if [[ "${1:-}" == '--security-only' ]]; then
   python3 tests/smoke/security.py
   exit

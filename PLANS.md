@@ -13,7 +13,7 @@ Update state only with evidence: NOT_STARTED / IN_PROGRESS / BLOCKED / VERIFIED.
 | M6 | Cache/CDN analytics | VERIFIED | Isolated Redis and CDN fixture passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48825539239) passed all five jobs. Live Cloudflare zone verification pending. |
 | M7 | Performance Lab + scaling | VERIFIED | Isolated k6, cancellation, comparisons and HPA status passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48917950820) passed all five jobs. |
 | M8 | Security Center, read-only AWS/GitHub and runbooks | VERIFIED | Isolated E2E-23 and E2E-26 passed. [GitHub Actions](https://github.com/LeVanAnUITK19/OpsPilot-AI/actions/runs/48921721425) passed all five jobs. Live provider access remains pending. |
-| M9 | Optional cloud deployment, release, portfolio | NOT_STARTED | — |
+| M9 | Local release rehearsal, benchmark, portfolio | IN_PROGRESS | `docs/portfolio-release` |
 
 Per task record: branch, FR IDs, files changed, migrations, exact test commands and outcome, security checks, unresolved limitations, next task. Do not update status to VERIFIED without actual passing evidence.
 
@@ -219,3 +219,11 @@ The k3d fixture supplied real HPA status and Deployment replica readings. It did
 ### Coverage
 
 Provider checks use synthetic local HTTPS fixtures. Live Cloudflare plan entitlements, actual AWS IAM and real GitHub repository permissions require an authorized read-only environment. Cloudflare's aggregated WAF dataset depends on the zone's plan and the provider may sample observations. [Cloudflare dataset availability](https://developers.cloudflare.com/analytics/graphql-api/limits/#dataset-availability-by-plan)
+
+## M9 Release rehearsal, benchmark and portfolio
+
+**Branch** `docs/portfolio-release`, based on verified M8 commit `4b42049` while M8 is outside `main`.
+
+- R1 alert → RCA → approval → restart → verification → report. The release fixture exercises the flow against actual local Alertmanager and k3d with separate principals. A webhook can bind an allowlisted alert to one current Deployment with an exact, administrator-verified Prometheus namespace and service mapping. Missing and ambiguous mappings leave the incident unbound. The approved API and schema are unchanged.
+- E2E-24 and NFR09. The fixture encrypts a PostgreSQL archive, restores into a separate fresh database and checks record counts, constraints, sign-in, scope and access to the closed incident report. It records a recovery-point bound and measured recovery time.
+- NFR12 and E2E-25. The release job runs the browser evidence capture, a bounded API benchmark and the deterministic assessment evaluation. The [portfolio report](docs/PORTFOLIO.md) describes the workflow and scope of the measurements.
